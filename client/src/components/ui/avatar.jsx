@@ -69,7 +69,7 @@ export function UserAvatar({
     <div
       className={cn(
         "relative inline-flex items-center justify-center shrink-0 rounded-full font-bold select-none uppercase tracking-tight transition-transform",
-        showBorder && "border",
+        showBorder && "border ring-1 ring-white/90 shadow-2xs",
         colorClasses,
         sizeClasses,
         className

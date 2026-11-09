@@ -1071,7 +1071,7 @@ export function EditPage() {
             {/* Bottom: Stacked balance (NOT split row, no hairline divider, no redundant +) */}
             <div className="mt-3">
               <p className="text-xs font-medium text-ink-500 font-sans">
-                {userNetBalance > 0 ? "You are owed" : userNetBalance < 0 ? "You owe" : "All settled"}
+                {userNetBalance > 0 ? "You are owed" : userNetBalance < 0 ? "You owe" : "You're all settled"}
               </p>
               <motion.p
                 key={userNetBalance}

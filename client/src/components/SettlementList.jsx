@@ -63,6 +63,7 @@ export function SettlementList({
   }, []);
 
   const byId = new Map(participants.map((p) => [p.id, p]));
+  const currentUser = currentUserId ? byId.get(currentUserId) : null;
 
   async function copyText(text, label = "Copied to clipboard") {
     await navigator.clipboard.writeText(text);
@@ -81,6 +82,7 @@ export function SettlementList({
 
   const activePayee = activeItem ? byId.get(activeItem.toParticipantId) : null;
   const activePayer = activeItem ? byId.get(activeItem.fromParticipantId) : null;
+  const isReceiverMode = Boolean(currentUserId && activeItem && activeItem.toParticipantId === currentUserId);
   const hasUpi = Boolean(activePayee?.upiId);
   const upiLink = activeItem && hasUpi
     ? buildUpiLink({
@@ -198,11 +200,11 @@ export function SettlementList({
 
             {/* Transfer Info */}
             <div className="min-w-0">
-              <div className="flex items-center gap-1 text-xs sm:text-sm font-semibold text-ink-900 truncate">
+              <div className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-ink-900 truncate">
                 <span className={isYouPayer ? "text-leaf-800 font-bold" : "text-ink-900"}>
                   {isYouPayer ? "You" : item.fromName}
                 </span>
-                <span className="font-normal text-ink-400 text-xs">
+                <span className="font-normal text-ink-500">
                   {isYouPayer ? "owe" : "owes"}
                 </span>
                 <span className={isYouPayee ? "text-leaf-800 font-bold" : "text-ink-900"}>
@@ -210,7 +212,22 @@ export function SettlementList({
                 </span>
               </div>
               <div className="flex items-center gap-1 mt-0.5 text-xs">
-                {payee?.upiId ? (
+                {isYouPayer ? (
+                  payee?.upiId ? (
+                    <span className="inline-flex items-center gap-1 text-leaf-700 font-medium text-[11px]">
+                      <Zap className="h-3 w-3 text-leaf-600 fill-leaf-600" />
+                      Pay via UPI
+                    </span>
+                  ) : (
+                    <span className="text-ink-400 text-[11px]">Cash / Bank Transfer</span>
+                  )
+                ) : isYouPayee ? (
+                  !currentUser?.upiId ? (
+                    <span className="inline-flex items-center gap-1 text-amber-700 font-medium text-[11px]">
+                      ⚠️ Add UPI to get paid
+                    </span>
+                  ) : null
+                ) : payee?.upiId ? (
                   <span className="inline-flex items-center gap-1 text-leaf-700 font-medium text-[11px]">
                     <Zap className="h-3 w-3 text-leaf-600 fill-leaf-600" />
                     UPI available
@@ -267,7 +284,7 @@ export function SettlementList({
                   openSettleModal(item);
                 }}
               >
-                {isYouPayer ? "Settle Up" : isYouPayee ? "Mark Received" : "Record"}
+                {isYouPayer ? "Settle Up" : isYouPayee ? "Mark Received" : "Record Payment"}
               </Button>
             </div>
           )}
@@ -304,6 +321,14 @@ export function SettlementList({
               </div>
             )}
 
+            {/* Reassuring note placed BEFORE remaining group debts */}
+            {currentUserId && userSettlements.length === 0 && settlements.length > 0 && (
+              <div className="rounded-xl border border-leaf-200 bg-leaf-50/70 p-3 text-xs text-leaf-800 flex items-center gap-2 shadow-2xs">
+                <CheckCircle2 className="h-4 w-4 text-leaf-600 shrink-0" />
+                <span>You are all settled up! Remaining group debts below:</span>
+              </div>
+            )}
+
             {/* Section 2: Other Group Debts */}
             {otherSettlements.length > 0 && (
               <div className="space-y-2">
@@ -319,19 +344,11 @@ export function SettlementList({
                 </div>
               </div>
             )}
-
-            {/* Reassuring note if user is settled but group debts remain */}
-            {currentUserId && userSettlements.length === 0 && settlements.length > 0 && (
-              <div className="rounded-xl border border-leaf-200 bg-leaf-50/60 p-3 text-xs text-leaf-800 flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 text-leaf-600 shrink-0" />
-                <span>You are all settled up! Below are the remaining settlements for the group.</span>
-              </div>
-            )}
           </div>
         )}
       </div>
 
-      {/* 2. Net Balances Overview Chips (Max 4 + Show More) */}
+      {/* 2. Net Balances Overview Chips (2-Column Grid on Mobile, Max 4 + Show More) */}
       {balances && balances.length > 0 && (
         <div className="rounded-2xl border border-ink-200/90 bg-white p-3.5 sm:p-4 shadow-xs space-y-2.5">
           <div className="flex items-center justify-between">
@@ -340,15 +357,14 @@ export function SettlementList({
               <span>Net Balances</span>
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
             {visibleBalances.map((b) => {
               const isPositive = b.netMinor > 0;
               const isZero = b.netMinor === 0;
-              const person = byId.get(b.participantId);
               return (
                 <div
                   key={b.participantId}
-                  className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium border shadow-2xs ${
+                  className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium border shadow-2xs min-w-0 ${
                     isZero
                       ? "border-ink-200 bg-ink-50/80 text-ink-500"
                       : isPositive
@@ -362,8 +378,8 @@ export function SettlementList({
                     className="h-4 w-4 text-[8px]"
                     showBorder={false}
                   />
-                  <span className="font-semibold">{b.participantName}:</span>
-                  <span>
+                  <span className="font-semibold truncate">{b.participantName}:</span>
+                  <span className="shrink-0">
                     {isZero ? (
                       <span className="inline-flex items-center gap-0.5 text-ink-500 font-normal">
                         <Check className="h-3 w-3 text-emerald-600 inline" /> Settled
@@ -419,75 +435,52 @@ export function SettlementList({
 
           <div className="space-y-2">
             {settlementHistory.map((historyItem) => {
-              const histPayer = byId.get(historyItem.fromParticipantId);
-              const histPayee = byId.get(historyItem.toParticipantId);
               const isConfirmingUndo = pendingUndoId === historyItem.id;
 
               return (
                 <div
                   key={historyItem.id}
-                  className="flex items-center justify-between rounded-2xl border border-ink-200/80 bg-ink-50/70 p-3 sm:p-3.5 text-xs"
+                  className="rounded-2xl border border-ink-200/80 bg-ink-50/70 p-3 sm:p-3.5 text-xs transition-all"
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="flex items-center gap-1 shrink-0">
-                      <UserAvatar
-                        name={historyItem.fromName}
-                        size="xs"
-                        className="h-6 w-6 text-[9px]"
-                      />
-                      <ArrowRight className="h-3 w-3 text-ink-300" />
-                      <UserAvatar
-                        name={historyItem.toName}
-                        size="xs"
-                        className="h-6 w-6 text-[9px]"
-                      />
-                    </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex items-center gap-1 shrink-0">
+                        <UserAvatar
+                          name={historyItem.fromName}
+                          size="xs"
+                          className="h-6 w-6 text-[9px]"
+                        />
+                        <ArrowRight className="h-3 w-3 text-ink-300" />
+                        <UserAvatar
+                          name={historyItem.toName}
+                          size="xs"
+                          className="h-6 w-6 text-[9px]"
+                        />
+                      </div>
 
-                    <div className="min-w-0 ml-0.5">
-                      <p className="font-semibold text-ink-900 truncate">
-                        <strong>{historyItem.fromName}</strong> paid <strong>{historyItem.toName}</strong>
-                      </p>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-500">
-                        <span>{formatDateTime(historyItem.date || historyItem.createdAt)}</span>
-                        {historyItem.note && (
-                          <>
-                            <span>&bull;</span>
-                            <span className="italic text-ink-600">&ldquo;{historyItem.note}&rdquo;</span>
-                          </>
-                        )}
+                      <div className="min-w-0 ml-0.5">
+                        <div className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-ink-900 truncate">
+                          <span>{historyItem.fromName}</span>
+                          <span className="font-normal text-ink-500">paid</span>
+                          <span>{historyItem.toName}</span>
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-500">
+                          <span>{formatDateTime(historyItem.date || historyItem.createdAt)}</span>
+                          {historyItem.note && (
+                            <>
+                              <span>&bull;</span>
+                              <span className="italic text-ink-600">&ldquo;{historyItem.note}&rdquo;</span>
+                            </>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  <div className="flex items-center gap-2 shrink-0 pl-2">
-                    <span className="font-bold text-ink-900 text-xs sm:text-sm tabular-nums">
-                      {money(historyItem.amountMinor, currency)}
-                    </span>
-                    {!readOnly && onDeleteSettlement && (
-                      isConfirmingUndo ? (
-                        <div className="flex items-center gap-1 bg-white border border-danger-200 rounded-xl p-1 shadow-xs">
-                          <span className="text-[10px] font-semibold text-danger-700 px-1">Undo?</span>
-                          <Button
-                            size="sm"
-                            variant="destructive"
-                            className="h-6 px-1.5 text-[11px] font-bold rounded-lg cursor-pointer"
-                            onClick={() => {
-                              onDeleteSettlement(historyItem.id);
-                              setPendingUndoId(null);
-                            }}
-                          >
-                            Yes
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="h-6 px-1.5 text-[11px] rounded-lg text-ink-500 hover:text-ink-900 cursor-pointer"
-                            onClick={() => setPendingUndoId(null)}
-                          >
-                            No
-                          </Button>
-                        </div>
-                      ) : (
+                    <div className="flex items-center gap-2 shrink-0 pl-2">
+                      <span className="font-bold text-ink-900 text-xs sm:text-sm tabular-nums">
+                        {money(historyItem.amountMinor, currency)}
+                      </span>
+                      {!readOnly && onDeleteSettlement && !isConfirmingUndo && (
                         <Button
                           size="icon"
                           variant="ghost"
@@ -497,9 +490,39 @@ export function SettlementList({
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
                         </Button>
-                      )
-                    )}
+                      )}
+                    </div>
                   </div>
+
+                  {/* Dedicated Undo Confirmation Row (Leaves main text untouched, never squishes!) */}
+                  {isConfirmingUndo && (
+                    <div className="mt-2.5 pt-2 border-t border-ink-200/60 flex items-center justify-between gap-2 animate-in fade-in duration-150">
+                      <span className="text-[11px] font-semibold text-danger-700">
+                        Undo this payment?
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          className="h-6 px-2 text-[11px] font-bold rounded-lg cursor-pointer"
+                          onClick={() => {
+                            onDeleteSettlement(historyItem.id);
+                            setPendingUndoId(null);
+                          }}
+                        >
+                          Yes, Undo
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-6 px-2 text-[11px] rounded-lg text-ink-500 hover:text-ink-900 cursor-pointer"
+                          onClick={() => setPendingUndoId(null)}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -507,14 +530,18 @@ export function SettlementList({
         </div>
       )}
 
-      {/* 4. Settle Up Action Modal */}
+      {/* 4. Settle / Receive Action Modal */}
       {activeItem && (
         <Dialog open={Boolean(activeItem)} onOpenChange={(open) => !open && setActiveItem(null)}>
           <DialogContent className="max-w-md">
             <DialogHeader>
-              <DialogTitle className="text-center sm:text-left">Settle Payment</DialogTitle>
+              <DialogTitle className="text-center sm:text-left">
+                {isReceiverMode ? "Confirm Payment Received" : "Settle Payment"}
+              </DialogTitle>
               <DialogDescription className="text-center sm:text-left">
-                Confirm payment details between group members
+                {isReceiverMode
+                  ? `Verify you received payment from ${activeItem.fromName}`
+                  : `Confirm payment from ${activeItem.fromName} to ${activeItem.toName}`}
               </DialogDescription>
             </DialogHeader>
 
@@ -550,111 +577,155 @@ export function SettlementList({
             </div>
 
             <div className="my-1 rounded-2xl border border-leaf-200 bg-leaf-50/70 p-3.5 text-center">
-              <span className="text-xs tracking-normal text-leaf-800 font-semibold">Total Amount</span>
+              <span className="text-xs tracking-normal text-leaf-800 font-semibold">
+                {isReceiverMode ? "Amount Received" : "Total Amount"}
+              </span>
               <p className="mt-0.5 text-3xl font-extrabold text-leaf-950 tabular-nums">
                 {money(activeItem.amountMinor, currency)}
               </p>
             </div>
 
-            {/* UPI Payment options if available */}
-            {hasUpi ? (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between rounded-xl border border-ink-200 bg-ink-50 p-2.5 text-xs">
-                  <div>
-                    <span className="text-ink-500">UPI ID: </span>
-                    <span className="font-semibold text-ink-900 font-mono">{activePayee.upiId}</span>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="h-7 text-xs px-2 cursor-pointer"
-                    onClick={() => copyText(activePayee.upiId, "UPI ID copied")}
-                  >
-                    <Copy className="h-3.5 w-3.5 mr-1" />
-                    Copy
-                  </Button>
+            {/* If RECEIVER MODE: Only confirm received, no UPI app links / QR codes! */}
+            {isReceiverMode ? (
+              <div className="space-y-3 pt-1">
+                <div className="rounded-xl border border-leaf-200 bg-leaf-50/60 p-3 text-xs text-leaf-900">
+                  <p className="font-semibold">Confirming that {activeItem.fromName} settled this with you.</p>
+                  <p className="mt-0.5 text-leaf-800/80">
+                    Once recorded, {activeItem.fromName}&apos;s debt to you will be cleared.
+                  </p>
                 </div>
 
-                <div className="flex flex-col gap-2">
-                  {!isDesktop && (
-                    <Button
-                      className="h-11 w-full bg-leaf-600 hover:bg-leaf-700 text-white rounded-xl shadow-xs text-xs sm:text-sm font-semibold cursor-pointer"
-                      onClick={() => openUpi(upiLink)}
-                    >
-                      <Zap className="h-4 w-4 mr-1 text-leaf-200 fill-leaf-200" />
-                      Pay via UPI App
-                    </Button>
-                  )}
-
-                  <Button
-                    variant="outline"
-                    className="w-full rounded-xl text-xs sm:text-sm font-semibold cursor-pointer"
-                    onClick={() => setShowQr((c) => !c)}
-                  >
-                    <QrCode className="h-4 w-4 mr-1" />
-                    {showQr ? "Hide QR" : "Show QR code to scan with phone"}
-                  </Button>
-                </div>
-
-                {showQr && (
-                  <div className="flex flex-col items-center justify-center rounded-2xl border border-ink-200 bg-white p-3.5">
-                    <img
-                      src={buildQrUrl(upiLink)}
-                      alt="UPI QR Code"
-                      className="h-40 w-40 rounded-xl border border-ink-200 p-1"
+                {/* Optional payment note */}
+                {!readOnly && (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold tracking-normal text-ink-500">
+                      Payment Note (Optional)
+                    </label>
+                    <Input
+                      placeholder="e.g. Received via GPay, Cash handed over"
+                      maxLength={100}
+                      value={settleNote}
+                      onChange={(e) => setSettleNote(e.target.value)}
                     />
-                    <p className="mt-2 text-[11px] text-ink-500 text-center">
-                      Scan using GPay, PhonePe, Paytm, or any UPI app
-                    </p>
+                  </div>
+                )}
+
+                {!readOnly && onRecordSettlement && (
+                  <div className="pt-2">
+                    <Button
+                      className="w-full rounded-xl bg-leaf-600 text-white hover:bg-leaf-700 font-semibold text-xs sm:text-sm h-11 shadow-sm cursor-pointer"
+                      disabled={recording}
+                      onClick={handleConfirmPayment}
+                    >
+                      <Check className="h-4 w-4 mr-1.5" />
+                      {recording ? "Confirming…" : "Confirm Payment Received"}
+                    </Button>
                   </div>
                 )}
               </div>
             ) : (
-              <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900 space-y-2">
-                <div>
-                  <p className="font-semibold">{activePayee?.name || activeItem.toName} hasn&apos;t added a UPI ID yet.</p>
-                  <p className="mt-0.5 text-amber-800/80">
-                    You can pay via cash or net banking, then record the settlement below.
-                  </p>
-                </div>
-                <a
-                  href={getRequestUpiWhatsAppUrl(activeItem, activePayee)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-900 hover:bg-amber-100/60 font-semibold text-xs transition-colors"
-                >
-                  <MessageSquare className="h-3.5 w-3.5 text-leaf-600" />
-                  <span>Ask {activePayee?.name || activeItem.toName} for UPI on WhatsApp</span>
-                </a>
-              </div>
-            )}
+              /* If PAYER MODE or SPECTATOR: Show UPI payment options */
+              <div className="space-y-3">
+                {hasUpi ? (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between rounded-xl border border-ink-200 bg-ink-50 p-2.5 text-xs">
+                      <div>
+                        <span className="text-ink-500">UPI ID: </span>
+                        <span className="font-semibold text-ink-900 font-mono">{activePayee.upiId}</span>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 text-xs px-2 cursor-pointer"
+                        onClick={() => copyText(activePayee.upiId, "UPI ID copied")}
+                      >
+                        <Copy className="h-3.5 w-3.5 mr-1" />
+                        Copy
+                      </Button>
+                    </div>
 
-            {/* Optional payment note */}
-            {!readOnly && (
-              <div className="pt-1 space-y-1.5">
-                <label className="text-xs font-semibold tracking-normal text-ink-500">
-                  Payment Note (Optional)
-                </label>
-                <Input
-                  placeholder="e.g. Paid via GPay, Cash handed over"
-                  maxLength={100}
-                  value={settleNote}
-                  onChange={(e) => setSettleNote(e.target.value)}
-                />
-              </div>
-            )}
+                    <div className="flex flex-col gap-2">
+                      {!isDesktop && (
+                        <Button
+                          className="h-11 w-full bg-leaf-600 hover:bg-leaf-700 text-white rounded-xl shadow-xs text-xs sm:text-sm font-semibold cursor-pointer"
+                          onClick={() => openUpi(upiLink)}
+                        >
+                          <Zap className="h-4 w-4 mr-1 text-leaf-200 fill-leaf-200" />
+                          Pay via UPI App
+                        </Button>
+                      )}
 
-            {/* Record Payment Button */}
-            {!readOnly && onRecordSettlement && (
-              <div className="pt-2 flex flex-col gap-2">
-                <Button
-                  className="w-full rounded-xl bg-leaf-600 text-white hover:bg-leaf-700 font-semibold text-xs sm:text-sm h-11 shadow-sm cursor-pointer"
-                  disabled={recording}
-                  onClick={handleConfirmPayment}
-                >
-                  <Check className="h-4 w-4 mr-1.5" />
-                  {recording ? "Recording payment…" : "Mark as Paid"}
-                </Button>
+                      <Button
+                        variant="outline"
+                        className="w-full rounded-xl text-xs sm:text-sm font-semibold cursor-pointer"
+                        onClick={() => setShowQr((c) => !c)}
+                      >
+                        <QrCode className="h-4 w-4 mr-1" />
+                        {showQr ? "Hide QR" : "Show QR code for a friend to scan"}
+                      </Button>
+                    </div>
+
+                    {showQr && (
+                      <div className="flex flex-col items-center justify-center rounded-2xl border border-ink-200 bg-white p-3.5">
+                        <img
+                          src={buildQrUrl(upiLink)}
+                          alt="UPI QR Code"
+                          className="h-40 w-40 rounded-xl border border-ink-200 p-1"
+                        />
+                        <p className="mt-2 text-[11px] text-ink-500 text-center">
+                          Scan using GPay, PhonePe, Paytm, or any UPI app
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900 space-y-2">
+                    <div>
+                      <p className="font-semibold">{activePayee?.name || activeItem.toName} hasn&apos;t added a UPI ID yet.</p>
+                      <p className="mt-0.5 text-amber-800/80">
+                        You can pay via cash or net banking, then record the settlement below.
+                      </p>
+                    </div>
+                    <a
+                      href={getRequestUpiWhatsAppUrl(activeItem, activePayee)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-900 hover:bg-amber-100/60 font-semibold text-xs transition-colors"
+                    >
+                      <MessageSquare className="h-3.5 w-3.5 text-leaf-600" />
+                      <span>Ask {activePayee?.name || activeItem.toName} for UPI on WhatsApp</span>
+                    </a>
+                  </div>
+                )}
+
+                {/* Optional payment note */}
+                {!readOnly && (
+                  <div className="pt-1 space-y-1.5">
+                    <label className="text-xs font-semibold tracking-normal text-ink-500">
+                      Payment Note (Optional)
+                    </label>
+                    <Input
+                      placeholder="e.g. Paid via GPay, Cash handed over"
+                      maxLength={100}
+                      value={settleNote}
+                      onChange={(e) => setSettleNote(e.target.value)}
+                    />
+                  </div>
+                )}
+
+                {/* Record Payment Button */}
+                {!readOnly && onRecordSettlement && (
+                  <div className="pt-2 flex flex-col gap-2">
+                    <Button
+                      className="w-full rounded-xl bg-leaf-600 text-white hover:bg-leaf-700 font-semibold text-xs sm:text-sm h-11 shadow-sm cursor-pointer"
+                      disabled={recording}
+                      onClick={handleConfirmPayment}
+                    >
+                      <Check className="h-4 w-4 mr-1.5" />
+                      {recording ? "Recording payment…" : "Mark as Paid"}
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
           </DialogContent>
