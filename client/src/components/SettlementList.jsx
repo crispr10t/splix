@@ -284,7 +284,7 @@ export function SettlementList({
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-leaf-800">
-                    Your Settlements ({userSettlements.length})
+                    Your Settlements
                   </h3>
                 </div>
                 <div className="space-y-2">
@@ -299,8 +299,8 @@ export function SettlementList({
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-ink-500">
                     {currentUserId && userSettlements.length > 0
-                      ? `Other Group Debts (${otherSettlements.length})`
-                      : `Outstanding Debts (${otherSettlements.length})`}
+                      ? "Other Group Debts"
+                      : "Outstanding Debts"}
                   </h3>
                 </div>
                 <div className="space-y-2">
@@ -326,7 +326,7 @@ export function SettlementList({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5 text-xs font-semibold tracking-normal text-ink-600">
               <Sparkles className="h-3.5 w-3.5 text-leaf-600" />
-              <span>Net Balances ({balances.length})</span>
+              <span>Net Balances</span>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -400,7 +400,7 @@ export function SettlementList({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5 text-sm font-semibold tracking-normal text-ink-500">
               <History className="h-4 w-4 text-leaf-600" />
-              <span>Payment History ({settlementHistory.length})</span>
+              <span>Payment History</span>
             </div>
             <Badge variant="outline" className="text-xs text-leaf-800 font-semibold bg-leaf-50 border-leaf-200">
               Settled: {money(totalSettledMinor, currency)}
