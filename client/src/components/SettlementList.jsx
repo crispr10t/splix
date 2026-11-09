@@ -62,7 +62,7 @@ export function SettlementList({
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
-  const byId = new Map(participants.map((p, idx) => [p.id, { ...p, index: idx }]));
+  const byId = new Map(participants.map((p) => [p.id, p]));
 
   async function copyText(text, label = "Copied to clipboard") {
     await navigator.clipboard.writeText(text);
@@ -172,62 +172,71 @@ export function SettlementList({
         onClick={() => {
           if (!readOnly) openSettleModal(item);
         }}
-        className={`group flex items-center justify-between rounded-2xl border p-3.5 sm:p-4 transition-all duration-150 ${
+        className={`group flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border p-3.5 sm:p-4 transition-all duration-150 ${
           isUserSection
             ? "border-leaf-300/80 bg-white shadow-xs hover:border-leaf-400 hover:shadow-md cursor-pointer"
             : "border-ink-200 bg-white/95 hover:border-ink-300 hover:shadow-xs cursor-pointer"
         }`}
       >
-        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-          {/* Dual Avatars with Arrow */}
-          <div className="flex items-center gap-1 shrink-0">
-            <UserAvatar
-              name={item.fromName}
-              index={payer?.index}
-              size="md"
-              className="h-8 w-8 text-xs shadow-2xs"
-            />
-            <ArrowRight className="h-3.5 w-3.5 text-ink-300 shrink-0" />
-            <UserAvatar
-              name={item.toName}
-              index={payee?.index}
-              size="md"
-              className="h-8 w-8 text-xs shadow-2xs"
-            />
+        {/* Top/Main details row: Avatars, Names, and Mobile Amount */}
+        <div className="flex items-center justify-between gap-3 min-w-0 w-full sm:w-auto">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            {/* Dual Avatars with Arrow */}
+            <div className="flex items-center gap-1 shrink-0">
+              <UserAvatar
+                name={item.fromName}
+                size="md"
+                className="h-8 w-8 text-xs shadow-2xs"
+              />
+              <ArrowRight className="h-3.5 w-3.5 text-ink-300 shrink-0" />
+              <UserAvatar
+                name={item.toName}
+                size="md"
+                className="h-8 w-8 text-xs shadow-2xs"
+              />
+            </div>
+
+            {/* Transfer Info */}
+            <div className="min-w-0">
+              <div className="flex items-center gap-1 text-xs sm:text-sm font-semibold text-ink-900 truncate">
+                <span className={isYouPayer ? "text-leaf-800 font-bold" : "text-ink-900"}>
+                  {isYouPayer ? "You" : item.fromName}
+                </span>
+                <span className="font-normal text-ink-400 text-xs">
+                  {isYouPayer ? "owe" : "owes"}
+                </span>
+                <span className={isYouPayee ? "text-leaf-800 font-bold" : "text-ink-900"}>
+                  {isYouPayee ? "You" : item.toName}
+                </span>
+              </div>
+              <div className="flex items-center gap-1 mt-0.5 text-xs">
+                {payee?.upiId ? (
+                  <span className="inline-flex items-center gap-1 text-leaf-700 font-medium text-[11px]">
+                    <Zap className="h-3 w-3 text-leaf-600 fill-leaf-600" />
+                    UPI available
+                  </span>
+                ) : (
+                  <span className="text-ink-400 text-[11px]">Cash / Bank Transfer</span>
+                )}
+              </div>
+            </div>
           </div>
 
-          {/* Transfer Info */}
-          <div className="min-w-0">
-            <div className="flex items-center gap-1 text-xs sm:text-sm font-semibold text-ink-900 truncate">
-              <span className={isYouPayer ? "text-leaf-800 font-bold" : "text-ink-900"}>
-                {isYouPayer ? "You" : item.fromName}
-              </span>
-              <span className="font-normal text-ink-400 text-xs">owes</span>
-              <span className={isYouPayee ? "text-leaf-800 font-bold" : "text-ink-900"}>
-                {isYouPayee ? "You" : item.toName}
-              </span>
-            </div>
-            <div className="flex items-center gap-1 mt-0.5 text-xs">
-              {payee?.upiId ? (
-                <span className="inline-flex items-center gap-1 text-leaf-700 font-medium text-[11px]">
-                  <Zap className="h-3 w-3 text-leaf-600 fill-leaf-600" />
-                  UPI available
-                </span>
-              ) : (
-                <span className="text-ink-400 text-[11px]">Cash / Bank Transfer</span>
-              )}
-            </div>
-          </div>
+          {/* Amount on Mobile (shown on top row, right aligned) */}
+          <span className="sm:hidden text-sm sm:text-base font-bold text-ink-900 tabular-nums shrink-0 pl-2">
+            {money(item.amountMinor, currency)}
+          </span>
         </div>
 
-        {/* Amount & Actions */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0 pl-2">
-          <span className="text-sm sm:text-base font-bold text-ink-900 tabular-nums">
+        {/* Action Buttons & Desktop Amount */}
+        <div className="flex items-center justify-end gap-2 sm:gap-3 shrink-0 w-full sm:w-auto pt-2 sm:pt-0 border-t border-ink-100 sm:border-0">
+          {/* Amount on Desktop (next to action buttons) */}
+          <span className="hidden sm:inline-block text-base font-bold text-ink-900 tabular-nums">
             {money(item.amountMinor, currency)}
           </span>
 
           {!readOnly && (
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2 w-full sm:w-auto">
               {/* If someone owes YOU: Show WhatsApp Remind button */}
               {isYouPayee && (
                 <a
@@ -235,11 +244,11 @@ export function SettlementList({
                   target="_blank"
                   rel="noreferrer"
                   onClick={(e) => e.stopPropagation()}
-                  className="inline-flex items-center gap-1 h-8 px-2 sm:px-2.5 rounded-xl border border-leaf-200 bg-leaf-50 text-leaf-800 hover:bg-leaf-100 text-xs font-semibold transition-colors"
+                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-xl border border-leaf-200 bg-leaf-50 text-leaf-800 hover:bg-leaf-100 text-xs font-semibold transition-colors"
                   title="Remind on WhatsApp"
                 >
                   <MessageSquare className="h-3.5 w-3.5 text-leaf-600" />
-                  <span className="hidden sm:inline">Remind</span>
+                  <span>Remind</span>
                 </a>
               )}
 
@@ -247,6 +256,8 @@ export function SettlementList({
                 size="sm"
                 variant={isYouPayer ? "default" : "outline"}
                 className={`h-8 text-xs font-semibold rounded-xl cursor-pointer ${
+                  isYouPayee ? "flex-1 sm:flex-initial" : "w-full sm:w-auto"
+                } ${
                   isYouPayer
                     ? "bg-leaf-600 hover:bg-leaf-700 text-white shadow-xs"
                     : "border-ink-200 text-ink-700 hover:bg-ink-100 hover:text-ink-900"
@@ -348,7 +359,6 @@ export function SettlementList({
                   <UserAvatar
                     name={b.participantName}
                     size="xs"
-                    index={person?.index}
                     className="h-4 w-4 text-[8px]"
                     showBorder={false}
                   />
@@ -422,14 +432,12 @@ export function SettlementList({
                     <div className="flex items-center gap-1 shrink-0">
                       <UserAvatar
                         name={historyItem.fromName}
-                        index={histPayer?.index}
                         size="xs"
                         className="h-6 w-6 text-[9px]"
                       />
                       <ArrowRight className="h-3 w-3 text-ink-300" />
                       <UserAvatar
                         name={historyItem.toName}
-                        index={histPayee?.index}
                         size="xs"
                         className="h-6 w-6 text-[9px]"
                       />
@@ -515,7 +523,6 @@ export function SettlementList({
               <div className="flex flex-col items-center">
                 <UserAvatar
                   name={activeItem.fromName}
-                  index={activePayer?.index}
                   size="lg"
                   className="h-10 w-10 text-xs shadow-2xs"
                 />
@@ -532,7 +539,6 @@ export function SettlementList({
               <div className="flex flex-col items-center">
                 <UserAvatar
                   name={activeItem.toName}
-                  index={activePayee?.index}
                   size="lg"
                   className="h-10 w-10 text-xs shadow-2xs ring-2 ring-leaf-500/30"
                 />
