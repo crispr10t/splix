@@ -16,14 +16,14 @@ export const AVATAR_PALETTES = [
 ];
 
 /**
- * Returns a deterministic color scheme string for a given name.
+ * Returns a deterministic color scheme string for a given name using DJB2 hash.
  */
 export function getAvatarColor(name = "") {
   const trimmed = (name || "").trim();
   if (!trimmed) return "bg-leaf-100 text-leaf-800 border-leaf-200/80";
-  let hash = 0;
+  let hash = 5381;
   for (let i = 0; i < trimmed.length; i++) {
-    hash = trimmed.charCodeAt(i) + ((hash << 5) - hash);
+    hash = ((hash << 5) + hash) + trimmed.charCodeAt(i);
   }
   return AVATAR_PALETTES[Math.abs(hash) % AVATAR_PALETTES.length];
 }
@@ -52,10 +52,14 @@ export function UserAvatar({
   size = "md",
   className,
   showBorder = true,
+  index,
   ...props
 }) {
   const initials = getInitials(name);
-  const colorClasses = getAvatarColor(name);
+  const colorClasses =
+    typeof index === "number" && index >= 0
+      ? AVATAR_PALETTES[index % AVATAR_PALETTES.length]
+      : getAvatarColor(name);
 
   const sizeClasses = {
     xs: "h-5 w-5 text-[9px]",

@@ -1167,6 +1167,8 @@ export function EditPage() {
                       onRecordSettlement={onRecordSettlement}
                       onDeleteSettlement={onDeleteSettlement}
                       readOnly={false}
+                      currentUserId={selectedParticipantId}
+                      viewId={snapshot.group.viewId}
                     />
                   )}
                   {activeEditTab === "summary" && (
@@ -1185,8 +1187,8 @@ export function EditPage() {
             </TabsContent>
           </Tabs>
 
-          {/* Floating Action Button (FAB) for Adding Expense */}
-          {typeof document !== "undefined" && createPortal(
+          {/* Floating Action Button (FAB) for Adding Expense (Only visible on Expenses tab) */}
+          {activeEditTab === "expenses" && typeof document !== "undefined" && createPortal(
             <div
               className="fixed right-6 z-30 sm:bottom-8 sm:right-8"
               style={{ bottom: "max(1.5rem, calc(1rem + env(safe-area-inset-bottom)))" }}
