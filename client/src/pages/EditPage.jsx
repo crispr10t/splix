@@ -61,6 +61,7 @@ import { deriveBalances, simplifyDebts } from "@/utils/settlement";
 import { identityKey, tokenKey } from "@/utils/storage";
 import { isValidUpiId, normalizeUpiId } from "@/utils/upiValidation";
 import { money } from "@/utils/format";
+import { shareGroupSummary } from "@/utils/share";
 import { hapticTap } from "@/utils/haptics";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 
@@ -1031,9 +1032,11 @@ export function EditPage() {
                       onClick={() =>
                         copyLink(`${window.location.origin}/view/${snapshot.group.viewId}`, "View link copied ✓")
                       }
-                      className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-ink-800 hover:bg-ink-100/60 cursor-pointer"
+                      className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-ink-800 hover:bg-ink-100/60 cursor-pointer"
                     >
-                      <Eye className="h-4 w-4 text-ink-500 shrink-0" />
+                      <span className="flex h-5 w-5 items-center justify-center shrink-0">
+                        <Eye className="h-4 w-4 text-ink-500" />
+                      </span>
                       <span>Copy View Link</span>
                     </DropdownMenuItem>
 
@@ -1044,9 +1047,11 @@ export function EditPage() {
                           "Edit link copied. Anyone with this and the PIN can edit."
                         )
                       }
-                      className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-ink-800 hover:bg-amber-50/70 cursor-pointer"
+                      className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-ink-800 hover:bg-amber-50/70 cursor-pointer"
                     >
-                      <Pencil className="h-4 w-4 text-amber-600 shrink-0" />
+                      <span className="flex h-5 w-5 items-center justify-center shrink-0">
+                        <Pencil className="h-4 w-4 text-amber-600" />
+                      </span>
                       <span>Copy Edit Link</span>
                     </DropdownMenuItem>
 
@@ -1055,10 +1060,30 @@ export function EditPage() {
                     {/* Group Actions */}
                     <DropdownMenuItem
                       onClick={() => setAddMemberOpen(true)}
-                      className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-ink-800 hover:bg-leaf-50 hover:text-leaf-950 cursor-pointer"
+                      className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-ink-800 hover:bg-leaf-50 hover:text-leaf-950 cursor-pointer"
                     >
-                      <UserPlus className="h-4 w-4 text-leaf-600 shrink-0" />
+                      <span className="flex h-5 w-5 items-center justify-center shrink-0">
+                        <UserPlus className="h-4 w-4 text-leaf-600" />
+                      </span>
                       <span>Add Member</span>
+                    </DropdownMenuItem>
+
+                    <DropdownMenuItem
+                      onClick={() =>
+                        shareGroupSummary({
+                          groupName: snapshot.group.name,
+                          expenses: visibleExpenses,
+                          settlements,
+                          currency: snapshot.group.currency,
+                          viewId: snapshot.group.viewId
+                        })
+                      }
+                      className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-ink-800 hover:bg-ink-100/60 cursor-pointer"
+                    >
+                      <span className="flex h-5 w-5 items-center justify-center shrink-0">
+                        <Share2 className="h-4 w-4 text-ink-500" />
+                      </span>
+                      <span>Share Summary</span>
                     </DropdownMenuItem>
 
                     <DropdownMenuItem asChild>
@@ -1066,9 +1091,11 @@ export function EditPage() {
                         href={pdfDownloadUrl(snapshot.group.viewId)}
                         target="_blank"
                         rel="noreferrer"
-                        className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-ink-800 hover:bg-ink-100/60 cursor-pointer"
+                        className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-ink-800 hover:bg-ink-100/60 cursor-pointer"
                       >
-                        <Download className="h-4 w-4 text-ink-500 shrink-0" />
+                        <span className="flex h-5 w-5 items-center justify-center shrink-0">
+                          <Download className="h-4 w-4 text-ink-500" />
+                        </span>
                         <span>Download PDF</span>
                       </a>
                     </DropdownMenuItem>
@@ -1076,9 +1103,11 @@ export function EditPage() {
                     {canInstall && (
                       <DropdownMenuItem
                         onClick={promptInstall}
-                        className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-ink-800 hover:bg-ink-100/60 cursor-pointer"
+                        className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-ink-800 hover:bg-ink-100/60 cursor-pointer"
                       >
-                        <Smartphone className="h-4 w-4 text-ink-500 shrink-0" />
+                        <span className="flex h-5 w-5 items-center justify-center shrink-0">
+                          <Smartphone className="h-4 w-4 text-ink-500" />
+                        </span>
                         <span>Install Splix App</span>
                       </DropdownMenuItem>
                     )}
@@ -1192,12 +1221,8 @@ export function EditPage() {
                   )}
                   {activeEditTab === "summary" && (
                     <ShareCard
-                      editId={snapshot.group.editId}
-                      viewId={snapshot.group.viewId}
-                      groupName={snapshot.group.name}
                       expenses={visibleExpenses}
                       participants={orderedParticipants}
-                      settlements={settlements}
                       currency={snapshot.group.currency}
                     />
                   )}

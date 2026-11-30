@@ -10,6 +10,7 @@ import { ShareCard } from "@/components/ShareCard";
 import { usePollingSnapshot } from "@/usePollingSnapshot";
 import { usePwaInstall } from "@/pwa";
 import { money } from "@/utils/format";
+import { shareGroupSummary } from "@/utils/share";
 import { cn } from "@/lib/utils";
 
 import { Button } from "@/components/ui/button";
@@ -116,13 +117,33 @@ export function ViewPage() {
                   onClick={() =>
                     copyLink(`${window.location.origin}/view/${snapshot.group.viewId}`, "View link copied ✓")
                   }
-                  className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-ink-800 hover:bg-ink-100/60 cursor-pointer"
+                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-ink-800 hover:bg-ink-100/60 cursor-pointer"
                 >
-                  <Eye className="h-4 w-4 text-ink-500 shrink-0" />
+                  <span className="flex h-5 w-5 items-center justify-center shrink-0">
+                    <Eye className="h-4 w-4 text-ink-500" />
+                  </span>
                   <span>Copy View Link</span>
                 </DropdownMenuItem>
 
                 <DropdownMenuSeparator className="my-1 border-ink-100" />
+
+                <DropdownMenuItem
+                  onClick={() =>
+                    shareGroupSummary({
+                      groupName: snapshot.group.name,
+                      expenses: snapshot.expenses || [],
+                      settlements: snapshot.settlements || [],
+                      currency: snapshot.group.currency,
+                      viewId: snapshot.group.viewId
+                    })
+                  }
+                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-ink-800 hover:bg-ink-100/60 cursor-pointer"
+                >
+                  <span className="flex h-5 w-5 items-center justify-center shrink-0">
+                    <Share2 className="h-4 w-4 text-ink-500" />
+                  </span>
+                  <span>Share Summary</span>
+                </DropdownMenuItem>
 
                 {/* Export & App */}
                 <DropdownMenuItem asChild>
@@ -130,9 +151,11 @@ export function ViewPage() {
                     href={pdfDownloadUrl(snapshot.group.viewId)}
                     target="_blank"
                     rel="noreferrer"
-                    className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-ink-800 hover:bg-ink-100/60 cursor-pointer"
+                    className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-ink-800 hover:bg-ink-100/60 cursor-pointer"
                   >
-                    <Download className="h-4 w-4 text-ink-500 shrink-0" />
+                    <span className="flex h-5 w-5 items-center justify-center shrink-0">
+                      <Download className="h-4 w-4 text-ink-500" />
+                    </span>
                     <span>Download PDF</span>
                   </a>
                 </DropdownMenuItem>
@@ -140,9 +163,11 @@ export function ViewPage() {
                 {canInstall && (
                   <DropdownMenuItem
                     onClick={promptInstall}
-                    className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-ink-800 hover:bg-ink-100/60 cursor-pointer"
+                    className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium text-ink-800 hover:bg-ink-100/60 cursor-pointer"
                   >
-                    <Smartphone className="h-4 w-4 text-ink-500 shrink-0" />
+                    <span className="flex h-5 w-5 items-center justify-center shrink-0">
+                      <Smartphone className="h-4 w-4 text-ink-500" />
+                    </span>
                     <span>Install Splix App</span>
                   </DropdownMenuItem>
                 )}
@@ -192,16 +217,12 @@ export function ViewPage() {
               />
             </TabsContent>
 
-            {/* Tab 3: Summary & Share */}
+            {/* Tab 3: Summary */}
             <TabsContent value="summary" className="mt-4 space-y-4">
               <ShareCard
-                viewId={snapshot.group.viewId}
-                groupName={snapshot.group.name}
                 expenses={snapshot.expenses || []}
                 participants={snapshot.participants || []}
-                settlements={snapshot.settlements || []}
                 currency={snapshot.group.currency}
-                hideEditLink
               />
             </TabsContent>
           </Tabs>
