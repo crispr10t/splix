@@ -14,7 +14,9 @@ export function SettlementProgressCard({ settlementProgress, currency }) {
     pendingCount
   } = settlementProgress;
 
-  const chartData = [{ name: "Settled", value: progressPercent }];
+  // Give 0% a minimal accent start-cap on the arc so the gauge stays visually alive
+  const visualArcValue = progressPercent === 0 ? 2 : progressPercent;
+  const chartData = [{ name: "Settled", value: visualArcValue }];
 
   const statusPill = isAllSettled
     ? { label: "All Settled", tone: "bg-leaf-50 text-leaf-700 border-leaf-200/80" }
@@ -25,7 +27,7 @@ export function SettlementProgressCard({ settlementProgress, currency }) {
   return (
     <section
       aria-label="Settlement Progress"
-      className="rounded-2xl border border-ink-200/90 bg-white/95 p-4 sm:p-5 shadow-xs"
+      className="rounded-2xl border border-ink-200/90 bg-white/95 p-4 shadow-xs"
     >
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-xs font-bold uppercase tracking-wider text-ink-500">
@@ -38,15 +40,15 @@ export function SettlementProgressCard({ settlementProgress, currency }) {
         </span>
       </div>
 
-      <div className="mt-2 flex flex-col items-center">
-        <div className="relative h-44 w-full max-w-[300px]">
+      <div className="mt-1 flex flex-col items-center">
+        <div className="relative h-36 w-full max-w-[270px]">
           <ResponsiveContainer width="100%" height="100%">
             <RadialBarChart
               cx="50%"
-              cy="82%"
-              innerRadius="92%"
-              outerRadius="122%"
-              barSize={18}
+              cy="86%"
+              innerRadius="98%"
+              outerRadius="128%"
+              barSize={16}
               data={chartData}
               startAngle={180}
               endAngle={0}
@@ -63,12 +65,12 @@ export function SettlementProgressCard({ settlementProgress, currency }) {
           </ResponsiveContainer>
 
           {/* Center readout inside half-arc */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-4 flex flex-col items-center justify-end text-center">
-            <div className="text-3xl sm:text-4xl font-bold tracking-tight text-ink-950 tabular-nums leading-none">
+          <div className="pointer-events-none absolute inset-x-0 bottom-2.5 flex flex-col items-center justify-end text-center">
+            <div className="text-3xl font-bold tracking-tight text-ink-950 tabular-nums leading-none">
               <NumberFlow value={progressPercent} suffix="%" />
             </div>
             {isAllSettled ? (
-              <span className="mt-1.5 inline-flex items-center rounded-full bg-leaf-50 px-2.5 py-0.5 text-xs font-semibold text-leaf-700">
+              <span className="mt-1 inline-flex items-center rounded-full bg-leaf-50 px-2.5 py-0.5 text-[11px] font-semibold text-leaf-700">
                 All Settled
               </span>
             ) : (
@@ -90,7 +92,7 @@ export function SettlementProgressCard({ settlementProgress, currency }) {
                 {money(totalObligationMinor, currency)}
               </strong>{" "}
               cleared
-              {remainingTotalMinor > 0 && (
+              {settledTotalMinor > 0 && remainingTotalMinor > 0 && (
                 <span className="text-ink-400">
                   {" "}
                   &middot; {money(remainingTotalMinor, currency)} left

@@ -19,13 +19,13 @@ export function SummaryBentoHeader({ stats, currency }) {
     ? {
         label: "Your Share",
         flow: getMoneyFlowProps(personal.yourShareMinor, currency),
-        badge: personal.deltaLabel,
-        badgeTone:
+        deltaText: personal.deltaLabel,
+        deltaTone:
           personal.deltaDirection === "up"
-            ? "bg-amber-50 text-amber-800 border-amber-200/80"
+            ? "text-amber-700"
             : personal.deltaDirection === "down"
-            ? "bg-leaf-50 text-leaf-700 border-leaf-200/80"
-            : "bg-ink-100/80 text-ink-600 border-ink-200/70"
+            ? "text-leaf-700"
+            : "text-ink-500"
       }
     : {
         label: "Top Payer",
@@ -52,16 +52,17 @@ export function SummaryBentoHeader({ stats, currency }) {
 
   const expenseWord = expenseCount === 1 ? "expense" : "expenses";
   const peopleWord = participantCount === 1 ? "person" : "people";
+  const memberWord = participantCount === 1 ? "member" : "members";
 
   return (
     <NumberFlowGroup>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {/* Tile 1: Total Spend */}
-        <div className="flex flex-col justify-between rounded-2xl border border-ink-200/90 bg-white/95 p-3.5 sm:p-4 shadow-xs min-w-0">
+        <div className="flex flex-col justify-between rounded-2xl border border-ink-200/90 bg-white/95 p-3 sm:p-3.5 shadow-xs min-w-0">
           <span className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
             Total Spend
           </span>
-          <p className="mt-1.5 text-lg sm:text-xl font-bold text-ink-950 tabular-nums tracking-tight truncate">
+          <p className="mt-1 text-xl sm:text-2xl font-bold text-ink-950 tabular-nums tracking-tight truncate leading-tight">
             <NumberFlow
               value={totalFlow.value}
               locales={totalFlow.locales}
@@ -75,11 +76,11 @@ export function SummaryBentoHeader({ stats, currency }) {
         </div>
 
         {/* Tile 2: Your Share (Edit) or Top Payer (View) */}
-        <div className="flex flex-col justify-between rounded-2xl border border-ink-200/90 bg-white/95 p-3.5 sm:p-4 shadow-xs min-w-0">
+        <div className="flex flex-col justify-between rounded-2xl border border-ink-200/90 bg-white/95 p-3 sm:p-3.5 shadow-xs min-w-0">
           <span className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
             {secondTile.label}
           </span>
-          <p className="mt-1.5 text-lg sm:text-xl font-bold text-ink-950 tabular-nums tracking-tight truncate">
+          <p className="mt-1 text-xl sm:text-2xl font-bold text-ink-950 tabular-nums tracking-tight truncate leading-tight">
             <NumberFlow
               value={secondTile.flow.value}
               locales={secondTile.flow.locales}
@@ -87,25 +88,21 @@ export function SummaryBentoHeader({ stats, currency }) {
               prefix={secondTile.flow.prefix}
             />
           </p>
-          {secondTile.badge ? (
-            <div className="mt-1">
-              <span
-                className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${secondTile.badgeTone}`}
-              >
-                {secondTile.badge}
-              </span>
-            </div>
+          {secondTile.deltaText ? (
+            <p className={`mt-1 text-[11px] font-medium tabular-nums truncate ${secondTile.deltaTone}`}>
+              {secondTile.deltaText}
+            </p>
           ) : (
             <p className="mt-1 text-[11px] text-ink-500 truncate">{secondTile.subtext}</p>
           )}
         </div>
 
         {/* Tile 3: You Paid (Edit) or Largest Bill (View) */}
-        <div className="flex flex-col justify-between rounded-2xl border border-ink-200/90 bg-white/95 p-3.5 sm:p-4 shadow-xs min-w-0">
+        <div className="flex flex-col justify-between rounded-2xl border border-ink-200/90 bg-white/95 p-3 sm:p-3.5 shadow-xs min-w-0">
           <span className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
             {thirdTile.label}
           </span>
-          <p className="mt-1.5 text-lg sm:text-xl font-bold text-ink-950 tabular-nums tracking-tight truncate">
+          <p className="mt-1 text-xl sm:text-2xl font-bold text-ink-950 tabular-nums tracking-tight truncate leading-tight">
             <NumberFlow
               value={thirdTile.flow.value}
               locales={thirdTile.flow.locales}
@@ -119,11 +116,11 @@ export function SummaryBentoHeader({ stats, currency }) {
         </div>
 
         {/* Tile 4: Avg / Person */}
-        <div className="flex flex-col justify-between rounded-2xl border border-ink-200/90 bg-white/95 p-3.5 sm:p-4 shadow-xs min-w-0">
+        <div className="flex flex-col justify-between rounded-2xl border border-ink-200/90 bg-white/95 p-3 sm:p-3.5 shadow-xs min-w-0">
           <span className="text-[11px] font-bold uppercase tracking-wider text-ink-500">
             Avg / Person
           </span>
-          <p className="mt-1.5 text-lg sm:text-xl font-bold text-ink-950 tabular-nums tracking-tight truncate">
+          <p className="mt-1 text-xl sm:text-2xl font-bold text-ink-950 tabular-nums tracking-tight truncate leading-tight">
             <NumberFlow
               value={avgFlow.value}
               locales={avgFlow.locales}
@@ -131,8 +128,8 @@ export function SummaryBentoHeader({ stats, currency }) {
               prefix={avgFlow.prefix}
             />
           </p>
-          <p className="mt-1 text-[11px] text-ink-500 truncate">
-            Equal split benchmark
+          <p className="mt-1 text-[11px] text-ink-500 tabular-nums truncate">
+            Across {participantCount} {memberWord}
           </p>
         </div>
       </div>

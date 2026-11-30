@@ -875,11 +875,17 @@ export function EditPage() {
   }
 
   return (
-    <main id="main" className="shell !max-w-5xl mx-auto pb-28 font-sans">
+    <main
+      id="main"
+      className={cn(
+        "shell mx-auto pb-28 font-sans",
+        activeEditTab === "summary" ? "!max-w-4xl" : "!max-w-2xl"
+      )}
+    >
       {snapshot && (
         <div className="space-y-5">
-          {/* Single crisp white card: Header & Balance + Offline Banner constrained to reading width */}
-          <div className="max-w-2xl mx-auto w-full space-y-5">
+          {/* Single crisp white card: Header & Balance + Offline Banner */}
+          <div className="w-full space-y-5">
             <div className="rounded-xl border border-ink-200/70 bg-white p-4 shadow-none">
             {/* Top row: Trip title on left, Identity pill and ⋮ button on right */}
             <div className="flex items-center justify-between gap-3">
@@ -1153,7 +1159,7 @@ export function EditPage() {
 
           {/* Segmented Tabs Layout: Inset tinted gray track + crisp white active pill */}
           <Tabs value={activeEditTab} onValueChange={(value) => { setActiveEditTab(value); hapticTap(10); }} className="w-full">
-            <TabsList className="sticky top-0 z-20 bg-ink-50/95 pt-2 pb-1 bg-ink-100/80 p-1 rounded-xl flex gap-1 w-full max-w-2xl mx-auto h-auto border-0 shadow-none">
+            <TabsList className="sticky top-0 z-20 bg-ink-50/95 pt-2 pb-1 bg-ink-100/80 p-1 rounded-xl flex gap-1 w-full h-auto border-0 shadow-none">
               <TabsTrigger
                 value="expenses"
                 unwrapChildren
@@ -1192,8 +1198,8 @@ export function EditPage() {
                     activeEditTab === "summary"
                       ? "mt-1 space-y-4 w-full"
                       : activeEditTab === "settlements"
-                      ? "mt-1 max-w-2xl mx-auto w-full"
-                      : "max-w-2xl mx-auto w-full"
+                      ? "mt-1 w-full"
+                      : "w-full"
                   }
                 >
                   {activeEditTab === "expenses" && (

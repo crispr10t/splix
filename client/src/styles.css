@@ -57,10 +57,11 @@
     --space-page: clamp(1.25rem, 4vw, 4rem);
     /* Semantic chart & money-status tokens (multi-theme foundation) */
     --chart-1: hsl(153 66% 34%);
-    --chart-2: hsl(201 74% 44%);
-    --chart-3: hsl(35 90% 48%);
-    --chart-4: hsl(258 58% 55%);
-    --chart-5: hsl(346 68% 52%);
+    --chart-2: hsl(34 78% 48%);
+    --chart-3: hsl(178 46% 36%);
+    --chart-4: hsl(234 38% 52%);
+    --chart-5: hsl(12 64% 56%);
+    --chart-neutral: hsl(154 12% 46%);
     --chart-grid: hsl(150 12% 88%);
     --chart-track: hsl(150 15% 93%);
     --status-owe: hsl(8 72% 48%);

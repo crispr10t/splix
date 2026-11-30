@@ -76,7 +76,7 @@ export function PaidVsConsumedCard({
     const isCurrentUser = Boolean(
       selectedParticipantId && member && member.id === selectedParticipantId
     );
-    const label = truncateLabel(payload.value, isCurrentUser ? 9 : 11);
+    const label = truncateLabel(payload.value, isCurrentUser ? 8 : 11);
 
     return (
       <g
@@ -89,12 +89,24 @@ export function PaidVsConsumedCard({
           y={0}
           dy={4}
           textAnchor="end"
-          fill={isActive ? "var(--color-ink)" : "var(--color-ink-soft)"}
           fontSize={12}
-          fontWeight={isActive || isCurrentUser ? 600 : 500}
         >
-          {label}
-          {isCurrentUser ? " ★" : ""}
+          <tspan
+            fill={isActive ? "var(--color-ink)" : "var(--color-ink-soft)"}
+            fontWeight={isActive || isCurrentUser ? 600 : 500}
+          >
+            {label}
+          </tspan>
+          {isCurrentUser && (
+            <tspan
+              fill="var(--color-ink-soft)"
+              fillOpacity={0.62}
+              fontSize={11}
+              fontWeight={400}
+            >
+              {" (You)"}
+            </tspan>
+          )}
         </text>
       </g>
     );
@@ -129,8 +141,8 @@ export function PaidVsConsumedCard({
                   patternTransform="rotate(45 0 0)"
                   patternUnits="userSpaceOnUse"
                 >
-                  <rect width="4" height="4" fill="var(--chart-2)" fillOpacity="0.22" />
-                  <line x1="0" y1="0" x2="0" y2="4" stroke="var(--chart-2)" strokeWidth="2" strokeOpacity="0.7" />
+                  <rect width="4" height="4" fill="var(--chart-neutral)" fillOpacity="0.2" />
+                  <line x1="0" y1="0" x2="0" y2="4" stroke="var(--chart-neutral)" strokeWidth="2" strokeOpacity="0.68" />
                 </pattern>
               </defs>
               <rect
@@ -138,7 +150,7 @@ export function PaidVsConsumedCard({
                 height="10"
                 rx="2"
                 fill={`url(#${hatchPatternId}-legend)`}
-                stroke="var(--chart-2)"
+                stroke="var(--chart-neutral)"
                 strokeWidth="1"
               />
             </svg>
@@ -147,9 +159,9 @@ export function PaidVsConsumedCard({
         </div>
       </div>
 
-      {/* Fixed Tap-to-Inspect Readout Bar */}
+      {/* Flat Hairline-Separated Tap-to-Inspect Readout Strip */}
       {displayMember && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink-200/70 bg-ink-50/70 px-3 py-2 text-xs">
+        <div className="mt-2.5 pb-2.5 border-b border-ink-100 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-1.5 min-w-0">
             <span className="font-semibold text-ink-900 truncate max-w-[130px]">
               {displayMember.name}
@@ -164,7 +176,7 @@ export function PaidVsConsumedCard({
             )}
           </div>
 
-          <div className="flex items-center gap-3 tabular-nums shrink-0">
+          <div className="flex items-center gap-2.5 tabular-nums shrink-0">
             <span className="text-ink-600">
               Paid{" "}
               <strong className="font-semibold text-ink-950">
@@ -202,13 +214,13 @@ export function PaidVsConsumedCard({
       )}
 
       {/* Horizontal Grouped / Duotone Bar Chart */}
-      <div className="mt-3 w-full" style={{ height: chartHeight }}>
+      <div className="mt-2.5 w-full" style={{ height: chartHeight }}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
             layout="vertical"
             data={visibleMembers}
             margin={{ top: 4, right: 8, left: 0, bottom: 4 }}
-            barGap={3}
+            barGap={4}
             barCategoryGap="24%"
             onClick={(state) => {
               const id = state?.activePayload?.[0]?.payload?.id;
@@ -232,15 +244,15 @@ export function PaidVsConsumedCard({
                 patternTransform="rotate(45 0 0)"
                 patternUnits="userSpaceOnUse"
               >
-                <rect width="6" height="6" fill="var(--chart-2)" fillOpacity="0.2" />
+                <rect width="6" height="6" fill="var(--chart-neutral)" fillOpacity="0.18" />
                 <line
                   x1="0"
                   y1="0"
                   x2="0"
                   y2="6"
-                  stroke="var(--chart-2)"
+                  stroke="var(--chart-neutral)"
                   strokeWidth="2.5"
-                  strokeOpacity="0.68"
+                  strokeOpacity="0.65"
                 />
               </pattern>
             </defs>
@@ -254,7 +266,7 @@ export function PaidVsConsumedCard({
             <YAxis
               type="category"
               dataKey="name"
-              width={86}
+              width={98}
               axisLine={false}
               tickLine={false}
               tick={renderMemberTick}
@@ -264,6 +276,7 @@ export function PaidVsConsumedCard({
               dataKey="paidDisplay"
               name="Paid"
               fill="var(--chart-1)"
+              background={{ fill: "var(--chart-track)", radius: 6 }}
               radius={[0, 6, 6, 0]}
               barSize={12}
               isAnimationActive={!prefersReducedMotion}
@@ -289,8 +302,9 @@ export function PaidVsConsumedCard({
               dataKey="consumedDisplay"
               name="Share"
               fill={`url(#${hatchPatternId})`}
-              stroke="var(--chart-2)"
+              stroke="var(--chart-neutral)"
               strokeWidth={1}
+              background={{ fill: "var(--chart-track)", radius: 6 }}
               radius={[0, 6, 6, 0]}
               barSize={12}
               isAnimationActive={!prefersReducedMotion}
@@ -305,7 +319,7 @@ export function PaidVsConsumedCard({
                   <Cell
                     key={member.id}
                     fill={`url(#${hatchPatternId})`}
-                    stroke="var(--chart-2)"
+                    stroke="var(--chart-neutral)"
                     fillOpacity={isDimmed ? 0.34 : 1}
                     strokeOpacity={isDimmed ? 0.34 : 1}
                     style={{ cursor: "pointer", transition: "fill-opacity 180ms ease" }}

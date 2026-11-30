@@ -29,6 +29,7 @@ import {
 
 export function ViewPage() {
   const { id: viewId = "" } = useParams();
+  const [activeViewTab, setActiveViewTab] = useState("expenses");
   const { canInstall, promptInstall } = usePwaInstall();
   const fetcher = useCallback((opts) => fetchViewSnapshot(viewId, opts), [viewId]);
   const { snapshot, loading, error, refetch } = usePollingSnapshot({
@@ -81,11 +82,17 @@ export function ViewPage() {
   }
 
   return (
-    <main id="main" className="shell !max-w-5xl mx-auto pb-16 font-sans">
+    <main
+      id="main"
+      className={cn(
+        "shell mx-auto pb-16 font-sans",
+        activeViewTab === "summary" ? "!max-w-4xl" : "!max-w-2xl"
+      )}
+    >
       {snapshot && (
         <div className="space-y-5">
           {/* Header Bar */}
-          <div className="max-w-2xl mx-auto w-full flex flex-wrap items-center justify-between gap-3 pt-2">
+          <div className="w-full flex flex-wrap items-center justify-between gap-3 pt-2">
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="min-w-0 truncate text-xl sm:text-2xl font-bold tracking-tight text-ink-900 capitalize font-sans">
@@ -178,8 +185,8 @@ export function ViewPage() {
           </div>
 
           {/* Tabbed Navigation */}
-          <Tabs defaultValue="expenses" className="w-full">
-            <TabsList className="grid w-full max-w-2xl mx-auto grid-cols-3 h-12 p-1.5 rounded-2xl bg-ink-100">
+          <Tabs value={activeViewTab} onValueChange={setActiveViewTab} className="w-full">
+            <TabsList className="grid w-full grid-cols-3 h-12 p-1.5 rounded-2xl bg-ink-100">
               <TabsTrigger value="expenses" className="rounded-xl text-xs sm:text-sm font-semibold outline-none focus:outline-none focus-visible:outline-none focus-visible:ring-0 ring-0">
                 <Receipt className="h-3.5 w-3.5 mr-1.5 hidden sm:inline" />
                 Expenses
@@ -195,7 +202,7 @@ export function ViewPage() {
             </TabsList>
 
             {/* Tab 1: Expenses */}
-            <TabsContent value="expenses" className="mt-4 max-w-2xl mx-auto w-full">
+            <TabsContent value="expenses" className="mt-4 w-full">
               <ExpenseList
                 expenses={snapshot.expenses || []}
                 participants={snapshot.participants || []}
@@ -206,7 +213,7 @@ export function ViewPage() {
             </TabsContent>
 
             {/* Tab 2: Settlements */}
-            <TabsContent value="settlements" className="mt-4 max-w-2xl mx-auto w-full">
+            <TabsContent value="settlements" className="mt-4 w-full">
               <SettlementList
                 settlements={snapshot.settlements || []}
                 settlementHistory={snapshot.settlementHistory || []}
