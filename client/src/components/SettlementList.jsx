@@ -61,7 +61,6 @@ export function SettlementList({
   }, []);
 
   const byId = new Map(participants.map((p) => [p.id, p]));
-  const currentUser = currentUserId ? byId.get(currentUserId) : null;
 
   async function copyText(text, label = "Copied to clipboard") {
     await navigator.clipboard.writeText(text);
@@ -157,7 +156,6 @@ export function SettlementList({
     : settlements;
 
   function renderDebtCard(item, isUserSection = false) {
-    const payee = byId.get(item.toParticipantId);
     const isYouPayer = currentUserId && item.fromParticipantId === currentUserId;
     const isYouPayee = currentUserId && item.toParticipantId === currentUserId;
     const rowKey = `${item.fromParticipantId}-${item.toParticipantId}-${item.amountMinor}`;
@@ -168,30 +166,30 @@ export function SettlementList({
         onClick={() => {
           if (!readOnly) openSettleModal(item);
         }}
-        className={`group flex items-center justify-between gap-2.5 sm:gap-4 rounded-2xl border p-3.5 sm:p-4 transition-all duration-150 ${
+        className={`group flex flex-col gap-2.5 rounded-2xl border p-3.5 sm:p-4 transition-all duration-150 ${
           isUserSection
             ? "border-leaf-300/80 bg-white shadow-xs hover:border-leaf-400 hover:shadow-md cursor-pointer"
             : "border-ink-200 bg-white/95 hover:border-ink-300 hover:shadow-xs cursor-pointer"
         }`}
       >
-        {/* Left: Dual Avatars + Transfer Info */}
-        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-          <div className="flex items-center gap-1 shrink-0">
-            <UserAvatar
-              name={item.fromName}
-              size="md"
-              className="h-8 w-8 text-xs shadow-2xs"
-            />
-            <ArrowRight className="h-3.5 w-3.5 text-ink-300 shrink-0" />
-            <UserAvatar
-              name={item.toName}
-              size="md"
-              className="h-8 w-8 text-xs shadow-2xs"
-            />
-          </div>
+        {/* Row 1: Dual Avatars + Names on left, Amount on right */}
+        <div className="flex items-center justify-between gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="flex items-center gap-1 shrink-0">
+              <UserAvatar
+                name={item.fromName}
+                size="md"
+                className="h-8 w-8 text-xs shadow-2xs"
+              />
+              <ArrowRight className="h-3.5 w-3.5 text-ink-300 shrink-0" />
+              <UserAvatar
+                name={item.toName}
+                size="md"
+                className="h-8 w-8 text-xs shadow-2xs"
+              />
+            </div>
 
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-ink-900 truncate">
+            <div className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-ink-900 min-w-0 truncate">
               <span className={isYouPayer ? "text-leaf-800 font-bold" : "text-ink-900"}>
                 {isYouPayer ? "You" : item.fromName}
               </span>
@@ -202,74 +200,47 @@ export function SettlementList({
                 {isYouPayee ? "You" : item.toName}
               </span>
             </div>
-            <div className="flex items-center gap-1 mt-0.5 text-xs">
-              {isYouPayer ? (
-                payee?.upiId ? (
-                  <span className="inline-flex items-center gap-1 text-leaf-700 font-medium text-[11px]">
-                    <Zap className="h-3 w-3 text-leaf-600 fill-leaf-600" />
-                    Pay via UPI
-                  </span>
-                ) : (
-                  <span className="text-ink-400 text-[11px]">Cash / Bank Transfer</span>
-                )
-              ) : isYouPayee ? (
-                !currentUser?.upiId ? (
-                  <span className="inline-flex items-center gap-1 text-amber-700 font-medium text-[11px]">
-                    Add UPI to get paid
-                  </span>
-                ) : null
-              ) : payee?.upiId ? (
-                <span className="inline-flex items-center gap-1 text-leaf-700 font-medium text-[11px]">
-                  <Zap className="h-3 w-3 text-leaf-600 fill-leaf-600" />
-                  UPI available
-                </span>
-              ) : (
-                <span className="text-ink-400 text-[11px]">Cash / Bank Transfer</span>
-              )}
-            </div>
           </div>
-        </div>
 
-        {/* Right: Amount + Compact Role Action (No button for 3rd-party rows) */}
-        <div className="flex flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-3 shrink-0">
-          <span className="text-sm sm:text-base font-bold text-ink-900 tabular-nums">
+          <span className="text-sm sm:text-base font-bold text-ink-900 tabular-nums shrink-0">
             {money(item.amountMinor, currency)}
           </span>
-
-          {!readOnly && (isYouPayer || isYouPayee) && (
-            <div className="flex items-center gap-1.5">
-              {isYouPayee && (
-                <a
-                  href={getCreditorReminderWhatsAppUrl(item)}
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                  className="inline-flex items-center justify-center h-7 w-7 sm:h-8 sm:w-8 rounded-xl border border-leaf-200 bg-leaf-50 text-leaf-700 hover:bg-leaf-100 transition-colors"
-                  title="Remind on WhatsApp"
-                  aria-label={`Remind ${item.fromName} on WhatsApp`}
-                >
-                  <MessageSquare className="h-3.5 w-3.5" />
-                </a>
-              )}
-
-              <Button
-                size="sm"
-                variant={isYouPayer ? "default" : "outline"}
-                className={`h-7 sm:h-8 px-3 text-xs font-semibold rounded-xl cursor-pointer ${
-                  isYouPayer
-                    ? "bg-leaf-600 hover:bg-leaf-700 text-white shadow-xs"
-                    : "border-ink-200 bg-white text-ink-800 hover:bg-ink-100 hover:text-ink-900"
-                }`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  openSettleModal(item);
-                }}
-              >
-                {isYouPayer ? "Pay" : "Mark received"}
-              </Button>
-            </div>
-          )}
         </div>
+
+        {/* Row 2: Compact right-aligned role actions */}
+        {!readOnly && (
+          <div className="flex items-center justify-end gap-1.5">
+            {isYouPayee && (
+              <a
+                href={getCreditorReminderWhatsAppUrl(item)}
+                target="_blank"
+                rel="noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="inline-flex items-center justify-center h-8 w-8 rounded-xl border border-leaf-200 bg-leaf-50 text-leaf-700 hover:bg-leaf-100 transition-colors"
+                title="Remind on WhatsApp"
+                aria-label={`Remind ${item.fromName} on WhatsApp`}
+              >
+                <MessageSquare className="h-3.5 w-3.5" />
+              </a>
+            )}
+
+            <Button
+              size="sm"
+              variant={isYouPayer ? "default" : "outline"}
+              className={`h-8 px-3.5 text-xs font-semibold rounded-xl cursor-pointer ${
+                isYouPayer
+                  ? "bg-leaf-600 hover:bg-leaf-700 text-white shadow-xs"
+                  : "border-ink-200 bg-white text-ink-800 hover:bg-ink-100 hover:text-ink-900"
+              }`}
+              onClick={(e) => {
+                e.stopPropagation();
+                openSettleModal(item);
+              }}
+            >
+              {isYouPayer ? "Pay" : isYouPayee ? "Mark received" : "Record"}
+            </Button>
+          </div>
+        )}
       </div>
     );
   }
