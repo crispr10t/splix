@@ -4,6 +4,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Clock,
   Copy,
@@ -158,6 +159,7 @@ export function SettlementList({
   function renderDebtCard(item, isUserSection = false) {
     const isYouPayer = currentUserId && item.fromParticipantId === currentUserId;
     const isYouPayee = currentUserId && item.toParticipantId === currentUserId;
+    const isParticipant = isYouPayer || isYouPayee;
     const rowKey = `${item.fromParticipantId}-${item.toParticipantId}-${item.amountMinor}`;
 
     return (
@@ -166,13 +168,13 @@ export function SettlementList({
         onClick={() => {
           if (!readOnly) openSettleModal(item);
         }}
-        className={`group flex flex-col gap-2.5 rounded-2xl border p-3.5 sm:p-4 transition-all duration-150 ${
+        className={`group flex flex-col gap-1.5 rounded-2xl border p-3.5 sm:px-4 sm:py-3.5 transition-all duration-150 ${
           isUserSection
             ? "border-leaf-300/80 bg-white shadow-xs hover:border-leaf-400 hover:shadow-md cursor-pointer"
             : "border-ink-200 bg-white/95 hover:border-ink-300 hover:shadow-xs cursor-pointer"
         }`}
       >
-        {/* Row 1: Dual Avatars + Names on left, Amount on right */}
+        {/* Row 1: Dual Avatars + Names on left, Amount (+ Chevron for others) on right */}
         <div className="flex items-center justify-between gap-3 min-w-0">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <div className="flex items-center gap-1 shrink-0">
@@ -202,32 +204,38 @@ export function SettlementList({
             </div>
           </div>
 
-          <span className="text-sm sm:text-base font-bold text-ink-900 tabular-nums shrink-0">
-            {money(item.amountMinor, currency)}
-          </span>
+          <div className="flex items-center gap-1 shrink-0">
+            <span className="text-sm sm:text-base font-bold text-ink-900 tabular-nums">
+              {money(item.amountMinor, currency)}
+            </span>
+            {!readOnly && !isParticipant && (
+              <ChevronRight className="h-4 w-4 text-ink-400 group-hover:text-ink-700 transition-colors" />
+            )}
+          </div>
         </div>
 
-        {/* Row 2: Compact right-aligned role actions */}
-        {!readOnly && (
-          <div className="flex items-center justify-end gap-1.5">
-            {isYouPayee && (
-              <a
-                href={getCreditorReminderWhatsAppUrl(item)}
-                target="_blank"
-                rel="noreferrer"
-                onClick={(e) => e.stopPropagation()}
-                className="inline-flex items-center justify-center h-8 w-8 rounded-xl border border-leaf-200 bg-leaf-50 text-leaf-700 hover:bg-leaf-100 transition-colors"
-                title="Remind on WhatsApp"
-                aria-label={`Remind ${item.fromName} on WhatsApp`}
-              >
-                <MessageSquare className="h-3.5 w-3.5" />
-              </a>
-            )}
+        {/* Row 2 (Balanced 2-line for your own debts): Remind link on left, compact Pay/Received button on right */}
+        {!readOnly && isParticipant && (
+          <div className="flex items-center justify-between gap-2 pl-[78px] sm:pl-[82px]">
+            <div className="min-w-0">
+              {isYouPayee && (
+                <a
+                  href={getCreditorReminderWhatsAppUrl(item)}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-leaf-700 hover:text-leaf-800 hover:underline transition-colors"
+                >
+                  <MessageSquare className="h-3 w-3 shrink-0" />
+                  <span>Remind on WhatsApp</span>
+                </a>
+              )}
+            </div>
 
             <Button
               size="sm"
               variant={isYouPayer ? "default" : "outline"}
-              className={`h-8 px-3.5 text-xs font-semibold rounded-xl cursor-pointer ${
+              className={`h-7 px-3 text-xs font-semibold rounded-lg cursor-pointer shrink-0 ${
                 isYouPayer
                   ? "bg-leaf-600 hover:bg-leaf-700 text-white shadow-xs"
                   : "border-ink-200 bg-white text-ink-800 hover:bg-ink-100 hover:text-ink-900"
@@ -237,7 +245,7 @@ export function SettlementList({
                 openSettleModal(item);
               }}
             >
-              {isYouPayer ? "Pay" : isYouPayee ? "Mark received" : "Record"}
+              {isYouPayer ? "Pay" : "Received"}
             </Button>
           </div>
         )}
@@ -495,7 +503,11 @@ export function SettlementList({
                   : "Record Payment"}
               </DialogTitle>
               <DialogDescription className="text-center sm:text-left">
-                {activeItem.fromName} owes {activeItem.toName}
+                {isPayerMode
+                  ? `You owe ${activeItem.toName}`
+                  : isReceiverMode
+                  ? `${activeItem.fromName} owes you`
+                  : `${activeItem.fromName} owes ${activeItem.toName}`}
               </DialogDescription>
             </DialogHeader>
 
