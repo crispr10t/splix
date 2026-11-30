@@ -119,9 +119,9 @@ export function SettlementList({
     const payeeName = payee?.name || item.toName;
     const amountStr = money(item.amountMinor, currency);
     const shareUrl = typeof window !== "undefined"
-      ? (viewId ? `${window.location.origin}/view/${viewId}` : window.location.href)
+      ? window.location.href
       : "";
-    const text = `Hey ${payeeName}! Trying to pay my ${amountStr} for ${groupName || "our group"} on Splix. Add your UPI ID here so I can pay you directly: ${shareUrl}`;
+    const text = `Hey ${payeeName}, I owe you ${amountStr} for ${groupName || "our group"} on Splix — share your UPI ID or add it here: ${shareUrl}`;
     return `https://wa.me/?text=${encodeURIComponent(text)}`;
   }
 
@@ -652,21 +652,21 @@ export function SettlementList({
                     )}
                   </div>
                 ) : (
-                  <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900 space-y-2">
+                  <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-900 space-y-3">
                     <div>
                       <p className="font-semibold">{activePayee?.name || activeItem.toName} hasn&apos;t added a UPI ID yet.</p>
-                      <p className="mt-0.5 text-amber-800/80">
-                        You can pay via cash or net banking, then record the settlement below.
+                      <p className="mt-1 text-amber-800/85">
+                        Pay in cash or via another app, then mark it settled below.
                       </p>
                     </div>
                     <a
                       href={getRequestUpiWhatsAppUrl(activeItem, activePayee)}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-900 hover:bg-amber-100/60 font-semibold text-xs transition-colors"
+                      className="flex w-full items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-amber-300 text-amber-900 hover:bg-amber-100/60 font-semibold text-xs transition-colors min-w-0"
                     >
-                      <MessageSquare className="h-3.5 w-3.5 text-leaf-600" />
-                      <span>Ask {activePayee?.name || activeItem.toName} for UPI on WhatsApp</span>
+                      <MessageSquare className="h-3.5 w-3.5 text-amber-700 shrink-0" />
+                      <span className="truncate">Ask {activePayee?.name || activeItem.toName} for UPI on WhatsApp</span>
                     </a>
                   </div>
                 )}
@@ -684,7 +684,7 @@ export function SettlementList({
                       onClick={handleConfirmPayment}
                     >
                       <Check className="h-4 w-4 mr-1.5" />
-                      {recording ? "Recording payment…" : "Record Payment"}
+                      {recording ? "Recording payment…" : hasUpi ? "Record Payment" : "Mark as Paid"}
                     </Button>
                   </div>
                 )}
