@@ -7,19 +7,16 @@ import {
   ChevronRight,
   Clock,
   Copy,
-  History,
   MessageSquare,
   QrCode,
-  RotateCcw,
   Trash2,
   Wallet,
   Zap
 } from "lucide-react";
 import { toast } from "sonner";
-import { formatDateTime, money } from "@/utils/format";
+import { money } from "@/utils/format";
 import { buildQrUrl, buildUpiLink } from "@/utils/upi";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { UserAvatar } from "@/components/ui/avatar";
 import {
   Dialog,
@@ -28,6 +25,27 @@ import {
   DialogHeader,
   DialogTitle
 } from "@/components/ui/dialog";
+
+function formatHistoryTimestamp(value) {
+  if (!value) return "";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  const nowYear = new Date().getFullYear();
+  const includeYear = d.getFullYear() !== nowYear;
+  const datePart = d.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    ...(includeYear ? { year: "numeric" } : {})
+  });
+  const timePart = d
+    .toLocaleTimeString("en-IN", {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true
+    })
+    .toLowerCase();
+  return `${datePart} · ${timePart}`;
+}
 
 export function SettlementList({
   settlements = [],
@@ -46,6 +64,7 @@ export function SettlementList({
   const [showQr, setShowQr] = useState(false);
   const [recording, setRecording] = useState(false);
   const [showAllBalances, setShowAllBalances] = useState(false);
+  const [showAllHistory, setShowAllHistory] = useState(false);
   const [pendingUndoId, setPendingUndoId] = useState(null);
   const [isDesktop, setIsDesktop] = useState(
     typeof window !== "undefined" ? window.innerWidth >= 768 : false
@@ -414,103 +433,95 @@ export function SettlementList({
 
       {/* 3. Completed Payments Ledger Section */}
       {settlementHistory && settlementHistory.length > 0 && (
-        <div className="space-y-2.5 pt-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5 text-sm font-semibold tracking-normal text-ink-500">
-              <History className="h-4 w-4 text-leaf-600" />
-              <span>Payment History</span>
-            </div>
-            <Badge variant="outline" className="text-xs text-leaf-800 font-semibold bg-leaf-50 border-leaf-200">
-              Settled: {money(totalSettledMinor, currency)}
-            </Badge>
+        <div className="space-y-2 pt-1">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-ink-500">
+              Payment History
+            </h3>
+            <span className="text-xs font-medium text-ink-500 tabular-nums">
+              {money(totalSettledMinor, currency)} settled
+            </span>
           </div>
 
-          <div className="space-y-2">
-            {settlementHistory.map((historyItem) => {
+          <div className="rounded-2xl border border-ink-200/90 bg-white/95 shadow-xs overflow-hidden divide-y divide-ink-100">
+            {(showAllHistory ? settlementHistory : settlementHistory.slice(0, 3)).map((historyItem) => {
               const isConfirmingUndo = pendingUndoId === historyItem.id;
 
               return (
                 <div
                   key={historyItem.id}
-                  className="rounded-2xl border border-ink-200/80 bg-ink-50/70 p-3 sm:p-3.5 text-xs transition-all"
+                  className="px-3.5 py-2.5 sm:px-4 sm:py-3 text-xs transition-colors"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="flex items-center gap-1 shrink-0">
-                        <UserAvatar
-                          name={historyItem.fromName}
-                          size="xs"
-                          className="h-6 w-6 text-[9px]"
-                        />
-                        <ArrowRight className="h-3 w-3 text-ink-300" />
-                        <UserAvatar
-                          name={historyItem.toName}
-                          size="xs"
-                          className="h-6 w-6 text-[9px]"
-                        />
+                  <div className="flex items-center justify-between gap-3">
+                    {/* Left Zone: Single soft-green checkmark circle */}
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-leaf-50 text-leaf-600">
+                        <Check className="h-3.5 w-3.5" />
                       </div>
 
-                      <div className="min-w-0 ml-0.5">
-                        <div className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-ink-900 truncate">
+                      {/* Middle Zone: Stacked 2-line info */}
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs sm:text-sm font-semibold text-ink-900 leading-snug break-words">
                           <span>{historyItem.fromName}</span>
-                          <span className="font-normal text-ink-500">paid</span>
+                          <span className="font-normal text-ink-500 mx-1">paid</span>
                           <span>{historyItem.toName}</span>
-                        </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-500">
-                          <span>{formatDateTime(historyItem.date || historyItem.createdAt)}</span>
+                        </p>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-400">
+                          <span>{formatHistoryTimestamp(historyItem.date || historyItem.createdAt)}</span>
                           {historyItem.note && (
                             <>
                               <span>&bull;</span>
-                              <span className="italic text-ink-600">&ldquo;{historyItem.note}&rdquo;</span>
+                              <span className="italic text-ink-500">&ldquo;{historyItem.note}&rdquo;</span>
                             </>
                           )}
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0 pl-2">
-                      <span className="font-bold text-ink-900 text-xs sm:text-sm tabular-nums">
+                    {/* Right Zone: Softer amount + clear Undo text button */}
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <span className="text-xs sm:text-sm font-semibold text-ink-700 tabular-nums whitespace-nowrap">
                         {money(historyItem.amountMinor, currency)}
                       </span>
                       {!readOnly && onDeleteSettlement && !isConfirmingUndo && (
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="h-7 w-7 text-ink-400 hover:text-danger-600 rounded-lg cursor-pointer"
-                          title="Undo payment"
+                        <button
+                          type="button"
                           onClick={() => setPendingUndoId(historyItem.id)}
+                          className="rounded-lg px-1.5 py-1 text-xs font-medium text-ink-400 hover:text-danger-600 hover:bg-danger-50/70 transition-colors cursor-pointer"
                         >
-                          <RotateCcw className="h-3.5 w-3.5" />
-                        </Button>
+                          Undo
+                        </button>
                       )}
                     </div>
                   </div>
 
-                  {/* Dedicated Undo Confirmation Row (Leaves main text untouched, never squishes!) */}
-                  {isConfirmingUndo && (
-                    <div className="mt-2.5 pt-2 border-t border-ink-200/60 flex items-center justify-between gap-2 animate-in fade-in duration-150">
-                      <span className="text-[11px] font-semibold text-danger-700">
-                        Undo this payment?
+                  {/* Confirmation Guardrail */}
+                  {!readOnly && onDeleteSettlement && isConfirmingUndo && (
+                    <div className="mt-2.5 pt-2 border-t border-ink-100 flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-medium text-ink-700">
+                        Undo {money(historyItem.amountMinor, currency)} payment from{" "}
+                        <strong className="font-semibold text-ink-900">{historyItem.fromName}</strong> to{" "}
+                        <strong className="font-semibold text-ink-900">{historyItem.toName}</strong>?
                       </span>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <Button
                           size="sm"
+                          variant="ghost"
+                          className="h-7 px-2 text-[11px] rounded-lg text-ink-500 hover:text-ink-900 cursor-pointer"
+                          onClick={() => setPendingUndoId(null)}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          size="sm"
                           variant="destructive"
-                          className="h-6 px-2 text-[11px] font-bold rounded-lg cursor-pointer"
+                          className="h-7 px-2.5 text-[11px] font-semibold rounded-lg cursor-pointer"
                           onClick={() => {
                             onDeleteSettlement(historyItem.id);
                             setPendingUndoId(null);
                           }}
                         >
-                          Yes, Undo
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-6 px-2 text-[11px] rounded-lg text-ink-500 hover:text-ink-900 cursor-pointer"
-                          onClick={() => setPendingUndoId(null)}
-                        >
-                          Cancel
+                          Undo
                         </Button>
                       </div>
                     </div>
@@ -518,6 +529,25 @@ export function SettlementList({
                 </div>
               );
             })}
+
+            {settlementHistory.length > 3 && (
+              <button
+                type="button"
+                onClick={() => setShowAllHistory((prev) => !prev)}
+                className="flex w-full items-center justify-center gap-1 px-4 py-2.5 text-xs font-semibold text-leaf-700 hover:bg-ink-50/80 transition-colors cursor-pointer"
+              >
+                <span>
+                  {showAllHistory
+                    ? "Show less"
+                    : `Show all ${settlementHistory.length} payments`}
+                </span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                    showAllHistory ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+            )}
           </div>
         </div>
       )}
