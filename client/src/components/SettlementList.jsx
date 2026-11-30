@@ -144,8 +144,6 @@ export function SettlementList({
     return `https://wa.me/?text=${encodeURIComponent(text)}`;
   }
 
-  const totalSettledMinor = settlementHistory.reduce((sum, s) => sum + s.amountMinor, 0);
-
   // Sort Net Balances: Creditors (+) first, Debtors (-) second, Settled (0) last
   const sortedBalances = [...balances].sort((a, b) => {
     if (a.netMinor > 0 && b.netMinor <= 0) return -1;
@@ -398,13 +396,13 @@ export function SettlementList({
                       size="sm"
                       className="h-7 w-7 text-[11px] shrink-0"
                     />
-                    <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="flex items-center gap-1 min-w-0">
                       <span className="text-xs sm:text-sm font-medium text-ink-900 truncate">
                         {b.participantName}
                       </span>
                       {isCurrentUser && (
-                        <span className="shrink-0 rounded-md bg-ink-100 px-1.5 py-0.5 text-[10px] font-semibold text-ink-600">
-                          You
+                        <span className="shrink-0 text-xs sm:text-sm font-normal text-ink-400">
+                          (You)
                         </span>
                       )}
                     </div>
@@ -434,13 +432,10 @@ export function SettlementList({
       {/* 3. Completed Payments Ledger Section */}
       {settlementHistory && settlementHistory.length > 0 && (
         <div className="space-y-2 pt-1">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold uppercase tracking-wider text-ink-500">
               Payment History
             </h3>
-            <span className="text-xs font-medium text-ink-500 tabular-nums">
-              {money(totalSettledMinor, currency)} settled
-            </span>
           </div>
 
           <div className="rounded-2xl border border-ink-200/90 bg-white/95 shadow-xs overflow-hidden divide-y divide-ink-100">
@@ -498,10 +493,8 @@ export function SettlementList({
                   {/* Confirmation Guardrail */}
                   {!readOnly && onDeleteSettlement && isConfirmingUndo && (
                     <div className="mt-2.5 pt-2 border-t border-ink-100 flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-medium text-ink-700">
-                        Undo {money(historyItem.amountMinor, currency)} payment from{" "}
-                        <strong className="font-semibold text-ink-900">{historyItem.fromName}</strong> to{" "}
-                        <strong className="font-semibold text-ink-900">{historyItem.toName}</strong>?
+                      <span className="text-[11px] font-medium text-ink-700 whitespace-nowrap">
+                        Undo this payment?
                       </span>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <Button
