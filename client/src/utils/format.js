@@ -33,6 +33,45 @@ export function money(amountMinor, currency = "INR") {
   }
 }
 
+export function getMoneyFlowProps(amountMinor, currency = "INR") {
+  const minor = Math.round(Number(amountMinor || 0));
+  const isWhole = Math.abs(minor) % 100 === 0;
+  const value = minor / 100;
+  const curr = String(currency || "INR").trim().toUpperCase();
+  const locale = curr === "INR" ? "en-IN" : "en-US";
+  const fractionDigits = isWhole ? 0 : 2;
+
+  try {
+    new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency: curr
+    }).format(0);
+    return {
+      value,
+      locales: locale,
+      format: {
+        style: "currency",
+        currency: curr,
+        minimumFractionDigits: fractionDigits,
+        maximumFractionDigits: fractionDigits
+      },
+      prefix: undefined
+    };
+  } catch {
+    const symbol = getCurrencySymbol(curr);
+    const spacing = symbol.length > 1 ? " " : "";
+    return {
+      value,
+      locales: "en-US",
+      format: {
+        minimumFractionDigits: fractionDigits,
+        maximumFractionDigits: fractionDigits
+      },
+      prefix: `${symbol}${spacing}`
+    };
+  }
+}
+
 export function formatDateTime(value) {
   return new Date(value).toLocaleString("en-IN", {
     day: "2-digit",

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useParams, Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -52,7 +52,9 @@ import { OfflineBanner } from "@/components/OfflineBanner";
 import { ParticipantProfileDialog } from "@/components/ParticipantProfileCard";
 import { PinGateCard } from "@/components/PinGateCard";
 import { SettlementList } from "@/components/SettlementList";
-import { ShareCard } from "@/components/ShareCard";
+import { SummarySkeleton } from "@/components/summary/SummarySkeleton";
+
+const SummaryTab = lazy(() => import("@/components/SummaryTab"));
 import { usePollingSnapshot } from "@/usePollingSnapshot";
 import { useOfflineSync } from "@/useOfflineSync";
 import { usePwaInstall } from "@/pwa";
@@ -873,11 +875,12 @@ export function EditPage() {
   }
 
   return (
-    <main id="main" className="shell !max-w-2xl mx-auto pb-28 font-sans">
+    <main id="main" className="shell !max-w-5xl mx-auto pb-28 font-sans">
       {snapshot && (
         <div className="space-y-5">
-          {/* Single crisp white card: Header & Balance */}
-          <div className="rounded-xl border border-ink-200/70 bg-white p-4 shadow-none">
+          {/* Single crisp white card: Header & Balance + Offline Banner constrained to reading width */}
+          <div className="max-w-2xl mx-auto w-full space-y-5">
+            <div className="rounded-xl border border-ink-200/70 bg-white p-4 shadow-none">
             {/* Top row: Trip title on left, Identity pill and ⋮ button on right */}
             <div className="flex items-center justify-between gap-3">
               <h1 className="min-w-0 truncate text-xl sm:text-2xl font-bold tracking-tight text-ink-900 capitalize font-sans">
@@ -1146,10 +1149,11 @@ export function EditPage() {
             isSyncing={isSyncing}
             onSync={syncNow}
           />
+          </div>
 
           {/* Segmented Tabs Layout: Inset tinted gray track + crisp white active pill */}
           <Tabs value={activeEditTab} onValueChange={(value) => { setActiveEditTab(value); hapticTap(10); }} className="w-full">
-            <TabsList className="sticky top-0 z-20 bg-ink-50/95 pt-2 pb-1 bg-ink-100/80 p-1 rounded-xl flex gap-1 w-full h-auto border-0 shadow-none">
+            <TabsList className="sticky top-0 z-20 bg-ink-50/95 pt-2 pb-1 bg-ink-100/80 p-1 rounded-xl flex gap-1 w-full max-w-2xl mx-auto h-auto border-0 shadow-none">
               <TabsTrigger
                 value="expenses"
                 unwrapChildren
@@ -1184,7 +1188,13 @@ export function EditPage() {
                   animate={{ opacity: 1, x: 0 }}
                   exit={shouldReduceMotion ? { opacity: 1, x: 0 } : { opacity: 0, x: -10 }}
                   transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.18, ease: "easeOut" }}
-                  className={activeEditTab === "summary" ? "mt-1 space-y-4" : activeEditTab === "settlements" ? "mt-1" : ""}
+                  className={
+                    activeEditTab === "summary"
+                      ? "mt-1 space-y-4 w-full"
+                      : activeEditTab === "settlements"
+                      ? "mt-1 max-w-2xl mx-auto w-full"
+                      : "max-w-2xl mx-auto w-full"
+                  }
                 >
                   {activeEditTab === "expenses" && (
                     <ExpenseList
@@ -1220,11 +1230,16 @@ export function EditPage() {
                     />
                   )}
                   {activeEditTab === "summary" && (
-                    <ShareCard
-                      expenses={visibleExpenses}
-                      participants={orderedParticipants}
-                      currency={snapshot.group.currency}
-                    />
+                    <Suspense fallback={<SummarySkeleton />}>
+                      <SummaryTab
+                        expenses={visibleExpenses}
+                        participants={orderedParticipants}
+                        settlements={settlements}
+                        settlementHistory={snapshot.settlementHistory || []}
+                        currency={snapshot.group.currency}
+                        selectedParticipantId={selectedParticipantId}
+                      />
+                    </Suspense>
                   )}
                 </motion.div>
               </AnimatePresence>

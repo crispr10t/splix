@@ -55,6 +55,16 @@
     --color-focus: oklch(46% 0.14 153);
     --shadow-soft: 0 2px 8px oklch(24% 0.025 155 / 0.08);
     --space-page: clamp(1.25rem, 4vw, 4rem);
+    /* Semantic chart & money-status tokens (multi-theme foundation) */
+    --chart-1: hsl(153 66% 34%);
+    --chart-2: hsl(201 74% 44%);
+    --chart-3: hsl(35 90% 48%);
+    --chart-4: hsl(258 58% 55%);
+    --chart-5: hsl(346 68% 52%);
+    --chart-grid: hsl(150 12% 88%);
+    --chart-track: hsl(150 15% 93%);
+    --status-owe: hsl(8 72% 48%);
+    --status-owed: hsl(153 72% 30%);
   }
 
   html,

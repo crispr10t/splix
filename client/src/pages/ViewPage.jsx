@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Download, Eye, Link2, MoreVertical, Receipt, Share2, Smartphone, Wallet, WifiOff } from "lucide-react";
 import { toast } from "sonner";
@@ -6,7 +6,9 @@ import { fetchViewSnapshot, pdfDownloadUrl } from "@/api";
 import { ExpenseList } from "@/components/ExpenseList";
 import { LinkNotFoundCard } from "@/components/LinkNotFoundCard";
 import { SettlementList } from "@/components/SettlementList";
-import { ShareCard } from "@/components/ShareCard";
+import { SummarySkeleton } from "@/components/summary/SummarySkeleton";
+
+const SummaryTab = lazy(() => import("@/components/SummaryTab"));
 import { usePollingSnapshot } from "@/usePollingSnapshot";
 import { usePwaInstall } from "@/pwa";
 import { money } from "@/utils/format";
@@ -79,11 +81,11 @@ export function ViewPage() {
   }
 
   return (
-    <main id="main" className="shell !max-w-2xl mx-auto pb-16 font-sans">
+    <main id="main" className="shell !max-w-5xl mx-auto pb-16 font-sans">
       {snapshot && (
         <div className="space-y-5">
           {/* Header Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+          <div className="max-w-2xl mx-auto w-full flex flex-wrap items-center justify-between gap-3 pt-2">
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="min-w-0 truncate text-xl sm:text-2xl font-bold tracking-tight text-ink-900 capitalize font-sans">
@@ -177,7 +179,7 @@ export function ViewPage() {
 
           {/* Tabbed Navigation */}
           <Tabs defaultValue="expenses" className="w-full">
-            <TabsList className="grid w-full grid-cols-3 h-12 p-1.5 rounded-2xl bg-ink-100">
+            <TabsList className="grid w-full max-w-2xl mx-auto grid-cols-3 h-12 p-1.5 rounded-2xl bg-ink-100">
               <TabsTrigger value="expenses" className="rounded-xl text-xs sm:text-sm font-semibold outline-none focus:outline-none focus-visible:outline-none focus-visible:ring-0 ring-0">
                 <Receipt className="h-3.5 w-3.5 mr-1.5 hidden sm:inline" />
                 Expenses
@@ -193,7 +195,7 @@ export function ViewPage() {
             </TabsList>
 
             {/* Tab 1: Expenses */}
-            <TabsContent value="expenses" className="mt-4">
+            <TabsContent value="expenses" className="mt-4 max-w-2xl mx-auto w-full">
               <ExpenseList
                 expenses={snapshot.expenses || []}
                 participants={snapshot.participants || []}
@@ -204,7 +206,7 @@ export function ViewPage() {
             </TabsContent>
 
             {/* Tab 2: Settlements */}
-            <TabsContent value="settlements" className="mt-4">
+            <TabsContent value="settlements" className="mt-4 max-w-2xl mx-auto w-full">
               <SettlementList
                 settlements={snapshot.settlements || []}
                 settlementHistory={snapshot.settlementHistory || []}
@@ -218,12 +220,16 @@ export function ViewPage() {
             </TabsContent>
 
             {/* Tab 3: Summary */}
-            <TabsContent value="summary" className="mt-4 space-y-4">
-              <ShareCard
-                expenses={snapshot.expenses || []}
-                participants={snapshot.participants || []}
-                currency={snapshot.group.currency}
-              />
+            <TabsContent value="summary" className="mt-4 space-y-4 w-full">
+              <Suspense fallback={<SummarySkeleton />}>
+                <SummaryTab
+                  expenses={snapshot.expenses || []}
+                  participants={snapshot.participants || []}
+                  settlements={snapshot.settlements || []}
+                  settlementHistory={snapshot.settlementHistory || []}
+                  currency={snapshot.group.currency}
+                />
+              </Suspense>
             </TabsContent>
           </Tabs>
         </div>
