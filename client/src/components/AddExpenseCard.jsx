@@ -24,7 +24,7 @@ import { PayerSelect } from "@/components/ui/payer-select";
 import { DatePicker } from "@/components/ui/date-picker";
 import { sortByName } from "@/utils/sort";
 import { CATEGORIES, getCategory } from "@/utils/categories";
-import { getCurrencySymbol, money } from "@/utils/format";
+import { capitalizeWords, getCurrencySymbol, money } from "@/utils/format";
 import { hapticTap } from "@/utils/haptics";
 import { cn } from "@/lib/utils";
 
@@ -275,7 +275,7 @@ export function AddExpenseCard({
     });
 
     const payload = {
-      title: title.trim(),
+      title: capitalizeWords(title),
       amountMinor,
       paidByParticipantId,
       category,
@@ -407,6 +407,7 @@ export function AddExpenseCard({
           <Input
             ref={titleInputRef}
             autoFocus={autoFocus}
+            autoCapitalize="words"
             className="mt-1 text-base sm:text-sm font-medium"
             maxLength={60}
             placeholder="Dinner, cab ride, groceries…"
