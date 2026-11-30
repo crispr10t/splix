@@ -144,15 +144,17 @@ export function SettlementList({
     return `https://wa.me/?text=${encodeURIComponent(text)}`;
   }
 
-  // Sort Net Balances: Creditors (+) first, Debtors (-) second, Settled (0) last
+  // Sort Net Balances: Active balances descending (most +ve to most -ve), then Settled (0) alphabetically
   const sortedBalances = [...balances].sort((a, b) => {
-    if (a.netMinor > 0 && b.netMinor <= 0) return -1;
-    if (b.netMinor > 0 && a.netMinor <= 0) return 1;
-    if (a.netMinor > 0 && b.netMinor > 0) return b.netMinor - a.netMinor;
-    if (a.netMinor < 0 && b.netMinor === 0) return -1;
-    if (b.netMinor < 0 && a.netMinor === 0) return 1;
-    if (a.netMinor < 0 && b.netMinor < 0) return a.netMinor - b.netMinor;
-    return 0;
+    const aSettled = a.netMinor === 0;
+    const bSettled = b.netMinor === 0;
+    if (aSettled !== bSettled) return aSettled ? 1 : -1;
+    if (!aSettled && b.netMinor !== a.netMinor) {
+      return b.netMinor - a.netMinor;
+    }
+    return (a.participantName || "").localeCompare(b.participantName || "", undefined, {
+      sensitivity: "base"
+    });
   });
 
   const visibleBalances = showAllBalances ? sortedBalances : sortedBalances.slice(0, 4);
