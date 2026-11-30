@@ -5,14 +5,12 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  ChevronUp,
   Clock,
   Copy,
   History,
   MessageSquare,
   QrCode,
   RotateCcw,
-  Sparkles,
   Trash2,
   Wallet,
   Zap
@@ -338,75 +336,79 @@ export function SettlementList({
         )}
       </div>
 
-      {/* 2. Net Balances Overview Chips (2-Column Grid on Mobile, Max 4 + Show More) */}
+      {/* 2. Net Balances Vertical Ledger (Max 4 + Show More) */}
       {balances && balances.length > 0 && (
-        <div className="rounded-2xl border border-ink-200/90 bg-white p-3.5 sm:p-4 shadow-xs space-y-2.5">
+        <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5 text-xs font-semibold tracking-normal text-ink-600">
-              <Sparkles className="h-3.5 w-3.5 text-leaf-600" />
-              <span>Net Balances</span>
-            </div>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-ink-500">
+              Net Balances
+            </h3>
+            {hasMoreBalances && (
+              <button
+                type="button"
+                onClick={() => setShowAllBalances((prev) => !prev)}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-leaf-700 hover:text-leaf-800 transition-colors cursor-pointer"
+              >
+                <span>
+                  {showAllBalances ? "Hide" : `Show (${sortedBalances.length})`}
+                </span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                    showAllBalances ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+            )}
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+
+          <div className="rounded-2xl border border-ink-200/90 bg-white/95 shadow-xs overflow-hidden divide-y divide-ink-100">
             {visibleBalances.map((b) => {
               const isPositive = b.netMinor > 0;
               const isZero = b.netMinor === 0;
+              const isCurrentUser = currentUserId && b.participantId === currentUserId;
+
               return (
                 <div
                   key={b.participantId}
-                  className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium border shadow-2xs min-w-0 ${
-                    isZero
-                      ? "border-ink-200 bg-ink-50/80 text-ink-500"
-                      : isPositive
-                      ? "border-emerald-200 bg-emerald-50/80 text-emerald-900"
-                      : "border-danger-200 bg-danger-50/80 text-danger-900"
-                  }`}
+                  className="flex items-center justify-between gap-3 px-3.5 py-2.5 sm:px-4 sm:py-3"
                 >
-                  <UserAvatar
-                    name={b.participantName}
-                    size="xs"
-                    className="h-4 w-4 text-[8px]"
-                    showBorder={false}
-                  />
-                  <span className="font-semibold truncate">{b.participantName}:</span>
-                  <span className="shrink-0">
-                    {isZero ? (
-                      <span className="inline-flex items-center gap-0.5 text-ink-500 font-normal">
-                        <Check className="h-3 w-3 text-emerald-600 inline" /> Settled
+                  {/* Left Zone: Avatar + Name + optional You tag */}
+                  <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+                    <UserAvatar
+                      name={b.participantName}
+                      size="sm"
+                      className="h-7 w-7 text-[11px] shrink-0"
+                    />
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-xs sm:text-sm font-medium text-ink-900 truncate">
+                        {b.participantName}
                       </span>
-                    ) : (
-                      <>
-                        {isPositive ? "+" : ""}
-                        {money(b.netMinor, currency)}
-                      </>
-                    )}
+                      {isCurrentUser && (
+                        <span className="shrink-0 rounded-md bg-ink-100 px-1.5 py-0.5 text-[10px] font-semibold text-ink-600">
+                          You
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Right Zone: Tabular right-aligned amount */}
+                  <span
+                    className={`shrink-0 text-right text-xs sm:text-sm font-bold tabular-nums whitespace-nowrap ${
+                      isZero
+                        ? "font-medium text-ink-400"
+                        : isPositive
+                        ? "text-leaf-700"
+                        : "text-danger-600"
+                    }`}
+                  >
+                    {isZero
+                      ? "Settled"
+                      : `${isPositive ? "+" : ""}${money(b.netMinor, currency)}`}
                   </span>
                 </div>
               );
             })}
           </div>
-
-          {hasMoreBalances && (
-            <div className="pt-0.5">
-              <button
-                type="button"
-                onClick={() => setShowAllBalances((prev) => !prev)}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-leaf-700 hover:text-leaf-800 hover:underline transition-colors cursor-pointer"
-              >
-                {showAllBalances ? (
-                  <>
-                    <span>Show less</span>
-                    <ChevronUp className="h-3.5 w-3.5" />
-                  </>
-                ) : (
-                  <>
-                    <span>+ Show {sortedBalances.length - 4} more members</span>
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  </>
-                )}
-              </button>
-            </div>
-          )}
         </div>
       )}
 
