@@ -878,7 +878,7 @@ export function EditPage() {
     <main
       id="main"
       className={cn(
-        "shell mx-auto pb-28 font-sans",
+        "shell mx-auto pt-5 sm:pt-6 pb-28 font-sans",
         activeEditTab === "summary" ? "!max-w-4xl" : "!max-w-2xl"
       )}
     >

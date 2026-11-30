@@ -6,7 +6,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Cell,
+  Rectangle,
   ResponsiveContainer,
   XAxis,
   YAxis
@@ -84,13 +84,7 @@ export function PaidVsConsumedCard({
         style={{ cursor: member ? "pointer" : "default" }}
         onClick={() => member && toggleMember(member.id)}
       >
-        <text
-          x={-6}
-          y={0}
-          dy={4}
-          textAnchor="end"
-          fontSize={12}
-        >
+        <text x={-6} y={0} dy={4} textAnchor="end" fontSize={12}>
           <tspan
             fill={isActive ? "var(--color-ink)" : "var(--color-ink-soft)"}
             fontWeight={isActive || isCurrentUser ? 600 : 500}
@@ -110,6 +104,61 @@ export function PaidVsConsumedCard({
         </text>
       </g>
     );
+  }
+
+  /**
+   * Custom Bar shape guarantees full-width --chart-track renders even when value === 0
+   * (Recharts 3 skips default BarBackground for 0-width bars).
+   */
+  function renderTrackedBar({ fill, stroke, strokeWidth, isHatch }) {
+    return function TrackedBarShape(props) {
+      const { x, y, width, height, background, payload } = props;
+      const memberId = payload?.id;
+      const isDimmed = Boolean(activeId && memberId && activeId !== memberId);
+      const opacity = isDimmed ? 0.34 : 1;
+
+      const trackX = background?.x ?? x;
+      const trackY = background?.y ?? y;
+      const trackWidth = background?.width ?? 0;
+      const trackHeight = background?.height ?? height;
+
+      return (
+        <g
+          style={{ cursor: memberId ? "pointer" : "default" }}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (memberId) toggleMember(memberId);
+          }}
+        >
+          {trackWidth > 0 && trackHeight > 0 && (
+            <rect
+              x={trackX}
+              y={trackY}
+              width={trackWidth}
+              height={trackHeight}
+              rx={6}
+              ry={6}
+              fill="var(--chart-track)"
+            />
+          )}
+          {width > 0 && height > 0 && (
+            <Rectangle
+              x={x}
+              y={y}
+              width={width}
+              height={height}
+              radius={[0, 6, 6, 0]}
+              fill={fill}
+              stroke={stroke}
+              strokeWidth={strokeWidth || 0}
+              fillOpacity={opacity}
+              strokeOpacity={isHatch ? opacity : undefined}
+              style={{ transition: "fill-opacity 180ms ease, stroke-opacity 180ms ease" }}
+            />
+          )}
+        </g>
+      );
+    };
   }
 
   return (
@@ -159,20 +208,31 @@ export function PaidVsConsumedCard({
         </div>
       </div>
 
-      {/* Flat Hairline-Separated Tap-to-Inspect Readout Strip */}
+      {/* Flat Hairline-Separated Tap-to-Inspect Readout Strip (2 lines on <640px, 1 line on sm+) */}
       {displayMember && (
-        <div className="mt-2.5 pb-2.5 border-b border-ink-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="font-semibold text-ink-900 truncate max-w-[130px]">
-              {displayMember.name}
-            </span>
-            {selectedParticipantId === displayMember.id && (
-              <span className="text-[11px] text-ink-400 shrink-0">(You)</span>
-            )}
-            {!activeMember && (
-              <span className="text-[10px] font-medium text-ink-400 shrink-0">
-                &middot; Top payer
+        <div className="mt-2.5 pb-2.5 border-b border-ink-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2 text-xs">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="font-semibold text-ink-900 truncate">
+                {displayMember.name}
               </span>
+              {selectedParticipantId === displayMember.id && (
+                <span className="text-[11px] text-ink-400 shrink-0">(You)</span>
+              )}
+              {!activeMember && (
+                <span className="text-[10px] font-medium text-ink-400 shrink-0">
+                  &middot; Top payer
+                </span>
+              )}
+            </div>
+            {pinnedId && (
+              <button
+                type="button"
+                onClick={() => setPinnedId(null)}
+                className="sm:hidden text-[11px] font-semibold text-leaf-700 hover:text-leaf-800 cursor-pointer shrink-0"
+              >
+                Clear
+              </button>
             )}
           </div>
 
@@ -204,7 +264,7 @@ export function PaidVsConsumedCard({
               <button
                 type="button"
                 onClick={() => setPinnedId(null)}
-                className="ml-0.5 text-[11px] font-semibold text-leaf-700 hover:text-leaf-800 cursor-pointer"
+                className="hidden sm:inline ml-0.5 text-[11px] font-semibold text-leaf-700 hover:text-leaf-800 cursor-pointer"
               >
                 Clear
               </button>
@@ -276,57 +336,24 @@ export function PaidVsConsumedCard({
               dataKey="paidDisplay"
               name="Paid"
               fill="var(--chart-1)"
-              background={{ fill: "var(--chart-track)", radius: 6 }}
-              radius={[0, 6, 6, 0]}
               barSize={12}
               isAnimationActive={!prefersReducedMotion}
-              onClick={(entry) => {
-                const id = entry?.id || entry?.payload?.id;
-                if (id) toggleMember(id);
-              }}
-            >
-              {visibleMembers.map((member) => {
-                const isDimmed = Boolean(activeId && activeId !== member.id);
-                return (
-                  <Cell
-                    key={member.id}
-                    fill="var(--chart-1)"
-                    fillOpacity={isDimmed ? 0.34 : 1}
-                    style={{ cursor: "pointer", transition: "fill-opacity 180ms ease" }}
-                  />
-                );
-              })}
-            </Bar>
+              shape={renderTrackedBar({ fill: "var(--chart-1)" })}
+            />
 
             <Bar
               dataKey="consumedDisplay"
               name="Share"
               fill={`url(#${hatchPatternId})`}
-              stroke="var(--chart-neutral)"
-              strokeWidth={1}
-              background={{ fill: "var(--chart-track)", radius: 6 }}
-              radius={[0, 6, 6, 0]}
               barSize={12}
               isAnimationActive={!prefersReducedMotion}
-              onClick={(entry) => {
-                const id = entry?.id || entry?.payload?.id;
-                if (id) toggleMember(id);
-              }}
-            >
-              {visibleMembers.map((member) => {
-                const isDimmed = Boolean(activeId && activeId !== member.id);
-                return (
-                  <Cell
-                    key={member.id}
-                    fill={`url(#${hatchPatternId})`}
-                    stroke="var(--chart-neutral)"
-                    fillOpacity={isDimmed ? 0.34 : 1}
-                    strokeOpacity={isDimmed ? 0.34 : 1}
-                    style={{ cursor: "pointer", transition: "fill-opacity 180ms ease" }}
-                  />
-                );
+              shape={renderTrackedBar({
+                fill: `url(#${hatchPatternId})`,
+                stroke: "var(--chart-neutral)",
+                strokeWidth: 1,
+                isHatch: true
               })}
-            </Bar>
+            />
           </BarChart>
         </ResponsiveContainer>
       </div>

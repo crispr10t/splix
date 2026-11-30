@@ -3,7 +3,7 @@ import { useReducedMotion } from "framer-motion";
 import { PolarAngleAxis, RadialBar, RadialBarChart, ResponsiveContainer } from "recharts";
 import { money } from "@/utils/format";
 
-export function SettlementProgressCard({ settlementProgress, currency }) {
+export function SettlementProgressCard({ settlementProgress, currency, className = "" }) {
   const prefersReducedMotion = useReducedMotion();
   const {
     settledTotalMinor,
@@ -14,9 +14,8 @@ export function SettlementProgressCard({ settlementProgress, currency }) {
     pendingCount
   } = settlementProgress;
 
-  // Give 0% a minimal accent start-cap on the arc so the gauge stays visually alive
-  const visualArcValue = progressPercent === 0 ? 2 : progressPercent;
-  const chartData = [{ name: "Settled", value: visualArcValue }];
+  // Render uninterrupted track at 0%; only draw progress arc when progress > 0
+  const chartData = [{ name: "Settled", value: progressPercent }];
 
   const statusPill = isAllSettled
     ? { label: "All Settled", tone: "bg-leaf-50 text-leaf-700 border-leaf-200/80" }
@@ -27,7 +26,7 @@ export function SettlementProgressCard({ settlementProgress, currency }) {
   return (
     <section
       aria-label="Settlement Progress"
-      className="rounded-2xl border border-ink-200/90 bg-white/95 p-4 shadow-xs"
+      className={`flex flex-col justify-between rounded-2xl border border-ink-200/90 bg-white/95 p-4 sm:p-5 shadow-xs min-w-0 ${className}`}
     >
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-xs font-bold uppercase tracking-wider text-ink-500">
@@ -40,7 +39,7 @@ export function SettlementProgressCard({ settlementProgress, currency }) {
         </span>
       </div>
 
-      <div className="mt-1 flex flex-col items-center">
+      <div className="my-auto flex flex-col items-center pt-2">
         <div className="relative h-36 w-full max-w-[270px]">
           <ResponsiveContainer width="100%" height="100%">
             <RadialBarChart
@@ -56,8 +55,8 @@ export function SettlementProgressCard({ settlementProgress, currency }) {
               <PolarAngleAxis type="number" domain={[0, 100]} angleAxisId={0} tick={false} />
               <RadialBar
                 dataKey="value"
-                cornerRadius={12}
-                fill="var(--status-owed)"
+                cornerRadius={progressPercent > 0 ? 12 : 0}
+                fill={progressPercent > 0 ? "var(--status-owed)" : "transparent"}
                 background={{ fill: "var(--chart-track)" }}
                 isAnimationActive={!prefersReducedMotion}
               />

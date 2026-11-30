@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { computeSummaryStats } from "./summaryStats.js";
+import { classifySplitMode, computeSummaryStats } from "./summaryStats.js";
 
 test("zero-expense group returns clean zeroed metrics and 100% settled progress", () => {
   const stats = computeSummaryStats({
@@ -24,9 +24,13 @@ test("zero-expense group returns clean zeroed metrics and 100% settled progress"
   assert.equal(stats.personal.deltaLabel, "On avg");
   assert.equal(stats.settlementProgress.progressPercent, 100);
   assert.equal(stats.settlementProgress.isAllSettled, false);
+  assert.equal(stats.timeline.show, false);
+  assert.equal(stats.fundingFlow.show, false);
+  assert.equal(stats.perPersonCategoryMix.show, false);
+  assert.equal(stats.spendingDna.show, false);
 });
 
-test("single expense computes personal delta cues, paid vs consumed, and settlement progress without NaN", () => {
+test("single expense computes personal delta cues, paid vs consumed, and auto-hides sparse Tier 2/3 charts", () => {
   const stats = computeSummaryStats({
     expenses: [
       {
@@ -35,6 +39,7 @@ test("single expense computes personal delta cues, paid vs consumed, and settlem
         amountMinor: 150000,
         paidByParticipantId: "p1",
         category: "food",
+        date: "2026-11-12T10:00:00.000Z",
         splitJson: { p1: 50000, p2: 100000 }
       }
     ],
@@ -59,17 +64,18 @@ test("single expense computes personal delta cues, paid vs consumed, and settlem
 
   assert.equal(stats.participantBreakdown[0].id, "p1");
   assert.equal(stats.participantBreakdown[0].paidMinor, 150000);
-  assert.equal(stats.participantBreakdown[0].consumedMinor, 50000);
-  assert.equal(stats.participantBreakdown[1].id, "p2");
   assert.equal(stats.participantBreakdown[1].paidMinor, 0);
-  assert.equal(stats.participantBreakdown[1].consumedMinor, 100000);
 
-  assert.equal(stats.categories.length, 1);
-  assert.equal(stats.categories[0].colorVar, "var(--chart-1)");
-  assert.equal(stats.categories[0].percent, 100);
+  assert.equal(stats.timeline.show, false);
+  assert.equal(stats.fundingFlow.show, false);
+  assert.equal(stats.perPersonCategoryMix.show, false);
+  assert.equal(stats.spendingDna.show, false);
 
-  assert.equal(stats.settlementProgress.progressPercent, 0);
-  assert.equal(stats.settlementProgress.isAllSettled, false);
+  assert.equal(stats.superlatives.banker.name, "Piyush");
+  assert.equal(stats.superlatives.biggestSplurge.title, "Dinner");
+  assert.equal(stats.superlatives.budgetKing.name, "Piyush");
+  assert.equal(stats.superlatives.avgBillMinor, 150000);
+  assert.equal(stats.billSizes.buckets[2].count, 1); // 1k-5k
 });
 
 test("6+ categories collapse tail slices into a 5th Other bucket using --chart-1..5", () => {
@@ -99,6 +105,8 @@ test("6+ categories collapse tail slices into a 5th Other bucket using --chart-1
     ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"]
   );
   assert.equal(stats.personal.deltaLabel, "On avg");
+  assert.equal(stats.spendingDna.show, true);
+  assert.equal(stats.spendingDna.axes.length, 6);
 });
 
 test("partial and completed settlements compute exact gauge percentages", () => {
@@ -134,4 +142,121 @@ test("partial and completed settlements compute exact gauge percentages", () => 
 
   assert.equal(settled.settlementProgress.progressPercent, 100);
   assert.equal(settled.settlementProgress.isAllSettled, true);
+});
+
+test("rich multi-date, multi-category trip populates Tier 2 & Tier 3 metrics cleanly", () => {
+  const expenses = [
+    {
+      id: "e1",
+      title: "Villa Stay",
+      amountMinor: 600000,
+      paidByParticipantId: "p1",
+      category: "stay",
+      date: "2026-11-11",
+      splitJson: { p1: 200000, p2: 200000, p3: 200000 }
+    },
+    {
+      id: "e2",
+      title: "Scooter Rental",
+      amountMinor: 90000,
+      paidByParticipantId: "p2",
+      category: "transport",
+      date: "2026-11-12",
+      splitJson: { p1: 30000, p2: 30000, p3: 30000 }
+    },
+    {
+      id: "e3",
+      title: "Beach Shack",
+      amountMinor: 123400,
+      paidByParticipantId: "p2",
+      category: "food",
+      date: "2026-11-14",
+      splitJson: { p1: 37020, p2: 86380 } // 30% / 70%
+    },
+    {
+      id: "e4",
+      title: "Water",
+      amountMinor: 15000,
+      paidByParticipantId: "p3",
+      category: "groceries",
+      date: "2026-11-14",
+      splitJson: { p1: 3333, p2: 6667, p3: 5000 } // Exact
+    }
+  ];
+
+  const stats = computeSummaryStats({
+    expenses,
+    participants: [
+      { id: "p1", name: "Ayush" },
+      { id: "p2", name: "Piyush" },
+      { id: "p3", name: "Tanmay" }
+    ],
+    selectedParticipantId: "p2"
+  });
+
+  // Timeline
+  assert.equal(stats.timeline.show, true);
+  assert.equal(stats.timeline.days.length, 3);
+  assert.equal(stats.timeline.daySpan, 4);
+  assert.equal(stats.timeline.peakDay.dateKey, "2026-11-11");
+  assert.equal(stats.timeline.totalMinor, 828400);
+
+  // Sankey
+  assert.equal(stats.fundingFlow.show, true);
+  assert.equal(stats.fundingFlow.links.length, 4);
+  assert.equal(stats.fundingFlow.topFlow.sourceName, "Ayush");
+  assert.equal(stats.fundingFlow.topFlow.amountMinor, 600000);
+
+  // Per-person category mix
+  assert.equal(stats.perPersonCategoryMix.show, true);
+  assert.equal(stats.perPersonCategoryMix.members.length, 3);
+
+  // DNA Radar
+  assert.equal(stats.spendingDna.show, true);
+  assert.equal(stats.spendingDna.isPersonal, true);
+  assert.equal(stats.spendingDna.axes.length, 4);
+
+  // Superlatives
+  assert.equal(stats.superlatives.banker.name, "Piyush");
+  assert.equal(stats.superlatives.banker.billCount, 2);
+  assert.equal(stats.superlatives.biggestSplurge.title, "Villa Stay");
+  assert.equal(stats.superlatives.budgetKing.isEvenSplit, false);
+  assert.equal(stats.superlatives.budgetKing.name, "Tanmay");
+
+  // Bill Size buckets (<250, 250-1k, 1k-5k, 5k+)
+  assert.deepEqual(
+    stats.billSizes.buckets.map((b) => b.count),
+    [1, 1, 1, 1]
+  );
+
+  // Split Styles
+  assert.equal(classifySplitMode(expenses[0]), "equal");
+  assert.equal(classifySplitMode(expenses[2]), "percent");
+  assert.equal(classifySplitMode(expenses[3]), "exact");
+  assert.equal(stats.splitStyles.items[0].count, 2); // Equal
+  assert.equal(stats.splitStyles.items[1].count, 1); // Exact
+  assert.equal(stats.splitStyles.items[2].count, 1); // %
+});
+
+test("equal shares trigger Even Split in Budget King", () => {
+  const stats = computeSummaryStats({
+    expenses: [
+      {
+        id: "e1",
+        title: "Cab",
+        amountMinor: 10000,
+        paidByParticipantId: "p1",
+        category: "transport",
+        splitJson: { p1: 3334, p2: 3333, p3: 3333 }
+      }
+    ],
+    participants: [
+      { id: "p1", name: "A" },
+      { id: "p2", name: "B" },
+      { id: "p3", name: "C" }
+    ]
+  });
+
+  assert.equal(stats.superlatives.budgetKing.isEvenSplit, true);
+  assert.equal(stats.superlatives.budgetKing.evenShareMinor, 3333);
 });

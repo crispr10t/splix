@@ -85,7 +85,7 @@ export function ViewPage() {
     <main
       id="main"
       className={cn(
-        "shell mx-auto pb-16 font-sans",
+        "shell mx-auto pt-5 sm:pt-6 pb-16 font-sans",
         activeViewTab === "summary" ? "!max-w-4xl" : "!max-w-2xl"
       )}
     >

@@ -56,7 +56,7 @@ export function SummaryBentoHeader({ stats, currency }) {
 
   return (
     <NumberFlowGroup>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="md:col-span-2 grid grid-cols-2 md:grid-cols-4 gap-3">
         {/* Tile 1: Total Spend */}
         <div className="flex flex-col justify-between rounded-2xl border border-ink-200/90 bg-white/95 p-3 sm:p-3.5 shadow-xs min-w-0">
           <span className="text-[11px] font-bold uppercase tracking-wider text-ink-500">

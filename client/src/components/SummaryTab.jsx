@@ -5,6 +5,13 @@ import { SummaryBentoHeader } from "@/components/summary/SummaryBentoHeader";
 import { CategoryMixCard } from "@/components/summary/CategoryMixCard";
 import { PaidVsConsumedCard } from "@/components/summary/PaidVsConsumedCard";
 import { SettlementProgressCard } from "@/components/summary/SettlementProgressCard";
+import { SpendingTimelineCard } from "@/components/summary/SpendingTimelineCard";
+import { FundingFlowCard } from "@/components/summary/FundingFlowCard";
+import { PerPersonCategoryMixCard } from "@/components/summary/PerPersonCategoryMixCard";
+import { TripSuperlativesRow } from "@/components/summary/TripSuperlativesRow";
+import { SpendingDnaCard } from "@/components/summary/SpendingDnaCard";
+import { BillSizeCard } from "@/components/summary/BillSizeCard";
+import { SplitStyleCard } from "@/components/summary/SplitStyleCard";
 
 export function SummaryTab({
   expenses = [],
@@ -38,31 +45,86 @@ export function SummaryTab({
     );
   }
 
+  // Balance middle half-width pool so odd auto-hidden counts never leave an empty desktop slot
+  const middlePoolCount =
+    1 + // SettlementProgressCard
+    (stats.fundingFlow.show ? 1 : 0) +
+    (stats.perPersonCategoryMix.show ? 1 : 0) +
+    (stats.spendingDna.show ? 1 : 0);
+  const middleIsOdd = middlePoolCount % 2 === 1;
+
+  const spanLastConditional =
+    middleIsOdd &&
+    (stats.spendingDna.show || stats.perPersonCategoryMix.show || stats.fundingFlow.show);
+
+  const dnaClass =
+    middleIsOdd && stats.spendingDna.show ? "md:col-span-2" : "";
+  const perPersonClass =
+    middleIsOdd && !stats.spendingDna.show && stats.perPersonCategoryMix.show
+      ? "md:col-span-2"
+      : "";
+  const fundingClass =
+    middleIsOdd &&
+    !stats.spendingDna.show &&
+    !stats.perPersonCategoryMix.show &&
+    stats.fundingFlow.show
+      ? "md:col-span-2"
+      : "";
+  const settlementClass = middleIsOdd && !spanLastConditional ? "md:col-span-2" : "";
+
   return (
-    <div className="space-y-4 pb-2">
-      {/* Row 1 (Full width): Personal Bento Header (4 stat tiles) */}
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch pb-2">
+      {/* Row 1 (Full width): Personal Bento Header */}
       <SummaryBentoHeader stats={stats} currency={currency} />
 
-      {/* Row 2 (2 columns on desktop): Category Mix + Paid vs. Consumed */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <CategoryMixCard
-          categories={stats.categories}
-          totalSpendMinor={stats.totalSpendMinor}
-          currency={currency}
-        />
+      {/* Row 2 (Full width, auto-hidden if < 2 distinct dates): Daily Spend & Cumulative Burn */}
+      <SpendingTimelineCard timeline={stats.timeline} currency={currency} />
 
-        <PaidVsConsumedCard
-          participantBreakdown={stats.participantBreakdown}
-          currency={currency}
-          selectedParticipantId={selectedParticipantId}
-        />
-      </div>
+      {/* Tier 1 Core Pair */}
+      <CategoryMixCard
+        categories={stats.categories}
+        totalSpendMinor={stats.totalSpendMinor}
+        currency={currency}
+      />
+      <PaidVsConsumedCard
+        participantBreakdown={stats.participantBreakdown}
+        currency={currency}
+        selectedParticipantId={selectedParticipantId}
+      />
 
-      {/* Row 3 (Full width): Settlement Progress Semi-Radial Gauge */}
+      {/* Trip Superlatives (Full width 4-tile Bento strip) */}
+      <TripSuperlativesRow
+        superlatives={stats.superlatives}
+        expenseCount={stats.expenseCount}
+        currency={currency}
+      />
+
+      {/* Balanced Middle Half-Width Bento Cards */}
       <SettlementProgressCard
         settlementProgress={stats.settlementProgress}
         currency={currency}
+        className={settlementClass}
       />
+      <FundingFlowCard
+        fundingFlow={stats.fundingFlow}
+        currency={currency}
+        className={fundingClass}
+      />
+      <PerPersonCategoryMixCard
+        perPersonCategoryMix={stats.perPersonCategoryMix}
+        currency={currency}
+        selectedParticipantId={selectedParticipantId}
+        className={perPersonClass}
+      />
+      <SpendingDnaCard
+        spendingDna={stats.spendingDna}
+        currency={currency}
+        className={dnaClass}
+      />
+
+      {/* Tier 3 Micro-Insights Pair */}
+      <BillSizeCard billSizes={stats.billSizes} currency={currency} />
+      <SplitStyleCard splitStyles={stats.splitStyles} />
     </div>
   );
 }
