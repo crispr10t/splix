@@ -162,19 +162,91 @@ export function SettlementList({
     const isParticipant = isYouPayer || isYouPayee;
     const rowKey = `${item.fromParticipantId}-${item.toParticipantId}-${item.amountMinor}`;
 
+    if (isParticipant) {
+      const counterpartyName = isYouPayer ? item.toName : item.fromName;
+
+      return (
+        <div
+          key={rowKey}
+          onClick={() => {
+            if (!readOnly) openSettleModal(item);
+          }}
+          className={`group flex items-center justify-between gap-2.5 sm:gap-3 rounded-2xl border p-3.5 sm:px-4 sm:py-3.5 transition-all duration-150 ${
+            isUserSection
+              ? "border-leaf-300/80 bg-white shadow-xs hover:border-leaf-400 hover:shadow-md cursor-pointer"
+              : "border-ink-200 bg-white/95 hover:border-ink-300 hover:shadow-xs cursor-pointer"
+          }`}
+        >
+          {/* Left Zone: Counterparty Avatar Only */}
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+            <UserAvatar
+              name={counterpartyName}
+              size="md"
+              className="h-9 w-9 text-xs shadow-2xs shrink-0"
+            />
+
+            {/* Middle Zone: Stacked 2-Line Text */}
+            <div className="min-w-0 flex-1">
+              <p className="text-xs sm:text-sm font-bold text-ink-900 truncate">
+                {counterpartyName}
+              </p>
+              <p
+                className={`text-xs font-semibold tabular-nums truncate ${
+                  isYouPayer ? "text-danger-600" : "text-leaf-700"
+                }`}
+              >
+                {isYouPayer ? "You owe " : "Owes you "}
+                {money(item.amountMinor, currency)}
+              </p>
+            </div>
+          </div>
+
+          {/* Right Zone: Action Controls */}
+          {!readOnly && (
+            <div className="flex items-center gap-2 shrink-0">
+              {isYouPayee && (
+                <a
+                  href={getCreditorReminderWhatsAppUrl(item)}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="inline-flex items-center justify-center h-9 w-9 rounded-full border border-leaf-200 bg-leaf-50 text-leaf-700 hover:bg-leaf-100 transition-colors shrink-0"
+                  title={`Remind ${counterpartyName} on WhatsApp`}
+                  aria-label={`Remind ${counterpartyName} on WhatsApp`}
+                >
+                  <MessageSquare className="h-4 w-4" />
+                </a>
+              )}
+
+              <Button
+                size="sm"
+                variant={isYouPayer ? "default" : "outline"}
+                className={`h-9 px-3.5 text-xs font-semibold rounded-xl cursor-pointer shrink-0 ${
+                  isYouPayer
+                    ? "bg-leaf-600 hover:bg-leaf-700 text-white shadow-xs"
+                    : "border-ink-200 bg-white text-ink-800 hover:bg-ink-100 hover:text-ink-900"
+                }`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openSettleModal(item);
+                }}
+              >
+                {isYouPayer ? "Pay" : "Received"}
+              </Button>
+            </div>
+          )}
+        </div>
+      );
+    }
+
     return (
       <div
         key={rowKey}
         onClick={() => {
           if (!readOnly) openSettleModal(item);
         }}
-        className={`group flex flex-col gap-1.5 rounded-2xl border p-3.5 sm:px-4 sm:py-3.5 transition-all duration-150 ${
-          isUserSection
-            ? "border-leaf-300/80 bg-white shadow-xs hover:border-leaf-400 hover:shadow-md cursor-pointer"
-            : "border-ink-200 bg-white/95 hover:border-ink-300 hover:shadow-xs cursor-pointer"
-        }`}
+        className="group flex flex-col gap-1.5 rounded-2xl border border-ink-200 bg-white/95 p-3.5 sm:px-4 sm:py-3.5 transition-all duration-150 hover:border-ink-300 hover:shadow-xs cursor-pointer"
       >
-        {/* Row 1: Dual Avatars + Names on left, Amount (+ Chevron for others) on right */}
         <div className="flex items-center justify-between gap-3 min-w-0">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <div className="flex items-center gap-1 shrink-0">
@@ -192,15 +264,9 @@ export function SettlementList({
             </div>
 
             <div className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-ink-900 min-w-0 truncate">
-              <span className={isYouPayer ? "text-leaf-800 font-bold" : "text-ink-900"}>
-                {isYouPayer ? "You" : item.fromName}
-              </span>
-              <span className="font-normal text-ink-500">
-                {isYouPayer ? "owe" : "owes"}
-              </span>
-              <span className={isYouPayee ? "text-leaf-800 font-bold" : "text-ink-900"}>
-                {isYouPayee ? "You" : item.toName}
-              </span>
+              <span className="text-ink-900">{item.fromName}</span>
+              <span className="font-normal text-ink-500">owes</span>
+              <span className="text-ink-900">{item.toName}</span>
             </div>
           </div>
 
@@ -208,47 +274,11 @@ export function SettlementList({
             <span className="text-sm sm:text-base font-bold text-ink-900 tabular-nums">
               {money(item.amountMinor, currency)}
             </span>
-            {!readOnly && !isParticipant && (
+            {!readOnly && (
               <ChevronRight className="h-4 w-4 text-ink-400 group-hover:text-ink-700 transition-colors" />
             )}
           </div>
         </div>
-
-        {/* Row 2 (Balanced 2-line for your own debts): Remind link on left, compact Pay/Received button on right */}
-        {!readOnly && isParticipant && (
-          <div className="flex items-center justify-between gap-2 pl-[78px] sm:pl-[82px]">
-            <div className="min-w-0">
-              {isYouPayee && (
-                <a
-                  href={getCreditorReminderWhatsAppUrl(item)}
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-leaf-700 hover:text-leaf-800 hover:underline transition-colors"
-                >
-                  <MessageSquare className="h-3 w-3 shrink-0" />
-                  <span>Remind on WhatsApp</span>
-                </a>
-              )}
-            </div>
-
-            <Button
-              size="sm"
-              variant={isYouPayer ? "default" : "outline"}
-              className={`h-7 px-3 text-xs font-semibold rounded-lg cursor-pointer shrink-0 ${
-                isYouPayer
-                  ? "bg-leaf-600 hover:bg-leaf-700 text-white shadow-xs"
-                  : "border-ink-200 bg-white text-ink-800 hover:bg-ink-100 hover:text-ink-900"
-              }`}
-              onClick={(e) => {
-                e.stopPropagation();
-                openSettleModal(item);
-              }}
-            >
-              {isYouPayer ? "Pay" : "Received"}
-            </Button>
-          </div>
-        )}
       </div>
     );
   }
