@@ -561,7 +561,7 @@ export function SettlementList({
                     onClick={handleConfirmPayment}
                   >
                     <Check className="h-4 w-4 mr-1.5" />
-                    {recording ? "Confirming…" : "Yes, I Received It"}
+                    {recording ? "Recording payment…" : "Record Payment"}
                   </Button>
                 </div>
               )
@@ -602,7 +602,7 @@ export function SettlementList({
                         onClick={() => setShowQr((c) => !c)}
                       >
                         <QrCode className="h-4 w-4 mr-1" />
-                        {showQr ? "Hide QR" : "Show QR code for a friend to scan"}
+                        {showQr ? "Hide QR code" : "Show QR code"}
                       </Button>
                     </div>
 
@@ -652,7 +652,7 @@ export function SettlementList({
                       onClick={handleConfirmPayment}
                     >
                       <Check className="h-4 w-4 mr-1.5" />
-                      {recording ? "Recording payment…" : "I've Paid"}
+                      {recording ? "Recording payment…" : "Record Payment"}
                     </Button>
                   </div>
                 )}
