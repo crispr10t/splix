@@ -15,6 +15,15 @@ import { buildSplitJson } from "./split.js";
 import { normalizeUpiId, isValidUpiId } from "./upiValidation.js";
 import { validateBody } from "./validate.js";
 
+function capitalizeWords(str) {
+  if (!str) return "";
+  return String(str)
+    .trim()
+    .split(/\s+/)
+    .map((word) => (word ? word.charAt(0).toUpperCase() + word.slice(1) : ""))
+    .join(" ");
+}
+
 // joi is used to validate and sanitize incoming request date.
 const splitEntrySchema = Joi.object({
   participantId: Joi.string().required(),
@@ -228,7 +237,7 @@ async function addExpense(req, res) {
 
   const expense = await Expense.create({
     groupId: group._id,
-    title: req.body.title,
+    title: capitalizeWords(req.body.title),
     amountMinor: req.body.amountMinor,
     paidByParticipantId: req.body.paidByParticipantId,
     splitJson,
@@ -276,7 +285,7 @@ async function updateExpense(req, res) {
     return res.status(400).json({ error: error.message });
   }
 
-  expense.title = req.body.title;
+  expense.title = capitalizeWords(req.body.title);
   expense.amountMinor = req.body.amountMinor;
   expense.paidByParticipantId = req.body.paidByParticipantId;
   expense.splitJson = splitJson;
