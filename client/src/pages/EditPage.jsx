@@ -37,6 +37,7 @@ import {
   fetchEditGroupMeta,
   fetchEditSnapshot,
   recordSettlement,
+  setUnauthorizedHandler,
   updateExpense,
   updateParticipant,
   pdfDownloadUrl
@@ -96,6 +97,7 @@ export function EditPage() {
     () => localStorage.getItem(identityKey(editId)) || ""
   );
   const [unlocking, setUnlocking] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [adding, setAdding] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -123,6 +125,21 @@ export function EditPage() {
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      if (editId) {
+        localStorage.removeItem(tokenKey(editId));
+      }
+      setToken("");
+      setSessionExpired(true);
+      setAddExpenseOpen(false);
+      setEditingExpense(null);
+      setProfileOpen(false);
+      setAddMemberOpen(false);
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [editId]);
 
   useEffect(() => {
     if (token || !editId) return;
@@ -219,6 +236,7 @@ export function EditPage() {
       const data = await createSession({ editId, pin });
       localStorage.setItem(tokenKey(editId), data.token);
       setToken(data.token);
+      setSessionExpired(false);
       setMissingLink(false);
       toast.success("Unlocked edit access");
       return { ok: true };
@@ -787,6 +805,7 @@ export function EditPage() {
           metaLoading={metaLoading && !groupMeta}
           onSubmit={unlock}
           loading={unlocking}
+          notice={sessionExpired ? "Session expired. Enter the group PIN to continue editing." : ""}
         />
       </main>
     );

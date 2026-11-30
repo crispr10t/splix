@@ -1,6 +1,11 @@
 // all frontend to backend API calls
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "http://localhost:4000").replace(/\/$/, "");
 let apiWarmupPromise = null;
+let unauthorizedHandler = null;
+
+function setUnauthorizedHandler(fn) {
+  unauthorizedHandler = typeof fn === "function" ? fn : null;
+}
 
 //global handler
 async function apiRequest(path, options = {}) {
@@ -23,7 +28,16 @@ async function apiRequest(path, options = {}) {
     } catch {
       // Ignore malformed JSON errors.
     }
-    throw new Error(message);
+    const err = new Error(message);
+    err.status = response.status;
+    err.isUnauthorized = response.status === 401;
+
+    const sentAuth = Boolean(options.headers?.Authorization || options.headers?.["x-edit-token"]);
+    if (err.isUnauthorized && sentAuth && unauthorizedHandler) {
+      unauthorizedHandler(err);
+    }
+
+    throw err;
   }
 
   if (response.status === 204) return null;
@@ -150,6 +164,7 @@ export {
   fetchViewSnapshot,
   pdfDownloadUrl,
   recordSettlement,
+  setUnauthorizedHandler,
   updateExpense,
   updateParticipant,
   updateSettlement,

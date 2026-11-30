@@ -137,6 +137,11 @@ export function useOfflineSync({ editId, token, onSynced }) {
         syncedCount++;
       } catch (err) {
         console.error(`[Sync] Failed to process ${item.action}:`, err);
+        if (err?.status === 401 || err?.isUnauthorized) {
+          // Pause queue without discarding or marking failed; token refresh will resume sync
+          await updateQueuedMutation(item.id, { status: "pending" });
+          break;
+        }
         const isNetworkErr = !navigator.onLine || err.message?.includes("fetch");
         if (isNetworkErr) {
           await updateQueuedMutation(item.id, { status: "pending" });
@@ -188,6 +193,14 @@ export function useOfflineSync({ editId, token, onSynced }) {
       window.removeEventListener("offline", handleOffline);
     };
   }, [syncNow]);
+
+  // Resume syncing queued pending items when a fresh token is restored
+  useEffect(() => {
+    const hasPending = pendingMutations.some((m) => m.status === "pending");
+    if (token && isOnline && hasPending) {
+      syncNow();
+    }
+  }, [token, isOnline, pendingMutations, syncNow]);
 
   // Helper to enqueue a mutation
   const queueMutation = useCallback(

@@ -24,7 +24,8 @@ export function PinGateCard({
   groupMeta,
   metaLoading = false,
   onSubmit,
-  loading = false
+  loading = false,
+  notice = ""
 }) {
   const [pin, setPin] = useState("");
   const [isFocused, setIsFocused] = useState(true);
@@ -144,6 +145,12 @@ export function PinGateCard({
           <p className="mt-1 text-center text-xs font-medium text-ink-400">
             {groupMeta.participantCount} {groupMeta.participantCount === 1 ? "member" : "members"} · {groupMeta.currency}
           </p>
+        )}
+
+        {notice && (
+          <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-center text-xs font-medium text-amber-900">
+            {notice}
+          </div>
         )}
 
         {/* PIN Input & Submit Section */}
