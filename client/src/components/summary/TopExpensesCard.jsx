@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { EChart } from "@/components/summary/EChart";
 import { SummaryChartCard } from "@/components/summary/SummaryChartCard";
 import { getSliceColorByIndex } from "@/lib/echartsTheme";
@@ -29,24 +29,37 @@ export function TopExpensesCard({ topExpenses, currency = "INR" }) {
   const totalBills = topExpenses?.totalBills || items.length;
   const symbol = useMemo(() => getCurrencySymbol(currency), [currency]);
 
+  const [isCompact, setIsCompact] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(max-width: 440px)").matches : false
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const mq = window.matchMedia("(max-width: 440px)");
+    const onChange = (event) => setIsCompact(event.matches);
+    setIsCompact(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
   const chartHeight = useMemo(
-    () => Math.max(120, items.length * 44 + 14),
+    () => Math.max(126, items.length * 48 + 14),
     [items.length]
   );
 
   const option = useMemo(
     () => (theme) => {
       const { tokens } = theme;
-      const maxVal = items.reduce((m, item) => Math.max(m, item.amount), 0);
+      const maxVal = items.reduce((m, item) => Math.max(m, item.amount), 0) || 100;
 
       return {
         animationDuration: 360,
         grid: {
-          top: 4,
-          right: 54,
+          top: 22,
+          right: 6,
           bottom: 4,
-          left: 4,
-          containLabel: true
+          left: 6,
+          containLabel: false
         },
         tooltip: {
           trigger: "axis",
@@ -79,30 +92,47 @@ export function TopExpensesCard({ topExpenses, currency = "INR" }) {
           type: "value",
           show: false,
           min: 0,
-          max: maxVal > 0 ? maxVal : 100
+          max: maxVal
         },
         yAxis: {
           type: "category",
           inverse: true,
-          data: items.map((item) => item.title),
-          axisLine: { show: false },
-          axisTick: { show: false },
-          axisLabel: {
-            color: tokens.axisText,
-            fontFamily: tokens.fontFamily,
-            fontSize: 11,
-            margin: 10,
-            width: 112,
-            overflow: "truncate",
-            ellipsis: "…"
-          }
+          show: false,
+          data: items.map((item) => item.title)
         },
         series: [
           {
+            name: "AmountLabel",
+            type: "bar",
+            barWidth: 10,
+            barGap: "-100%",
+            silent: true,
+            tooltip: { show: false },
+            z: 1,
+            itemStyle: { color: "transparent" },
+            label: {
+              show: true,
+              position: ["100%", -6],
+              align: "right",
+              verticalAlign: "bottom",
+              color: tokens.valueText,
+              fontFamily: tokens.fontFamily,
+              fontSize: 11.5,
+              fontWeight: 600,
+              textBorderWidth: 0,
+              formatter: (p) => p?.data?.amountLabel || ""
+            },
+            data: items.map((item) => ({
+              value: maxVal,
+              amountLabel: formatCompactCurrency(item.amount, symbol)
+            }))
+          },
+          {
             name: "Amount",
             type: "bar",
+            barWidth: 10,
+            barGap: "-100%",
             z: 3,
-            barWidth: 14,
             showBackground: true,
             backgroundStyle: {
               color: tokens.track,
@@ -110,13 +140,18 @@ export function TopExpensesCard({ topExpenses, currency = "INR" }) {
             },
             label: {
               show: true,
-              position: "right",
-              distance: 8,
+              position: [0, -6],
+              align: "left",
+              verticalAlign: "bottom",
               color: tokens.axisText,
               fontFamily: tokens.fontFamily,
-              fontSize: 11,
-              fontWeight: 600,
-              formatter: (p) => formatCompactCurrency(p.value, symbol)
+              fontSize: 12,
+              fontWeight: 500,
+              width: isCompact ? 205 : 350,
+              overflow: "truncate",
+              ellipsis: "…",
+              textBorderWidth: 0,
+              formatter: "{b}"
             },
             data: items.map((item) => {
               const barColor = getSliceColorByIndex(item.categoryColorIndex, tokens);
@@ -139,7 +174,7 @@ export function TopExpensesCard({ topExpenses, currency = "INR" }) {
         ]
       };
     },
-    [items, currency, symbol]
+    [items, currency, symbol, isCompact]
   );
 
   const subtitle =

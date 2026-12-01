@@ -600,6 +600,9 @@ export function computeSummaryStats({
         ];
       }
 
+      const topBill = leafExpenses[0] || null;
+      const isSingleBill = cat.count === 1 && Boolean(topBill);
+
       return {
         id: cat.id,
         name: cat.shortLabel,
@@ -610,6 +613,16 @@ export function computeSummaryStats({
         billCount: cat.count,
         colorIndex,
         colorVar,
+        isSingleBill,
+        singleExpense: isSingleBill
+          ? {
+              title: topBill.title,
+              amountMinor: topBill.amountMinor,
+              payerName: topBill.payerName,
+              isCurrentUserPayer: Boolean(topBill.isCurrentUserPayer),
+              dateLabel: topBill.dateLabel || ""
+            }
+          : null,
         children: leafExpenses.map((exp) => ({
           id: exp.id,
           name: exp.title,
@@ -1026,9 +1039,9 @@ export function computeSummaryStats({
   );
   let dnaAxisMax = 100;
   if (rawDnaMaxDisplay > 0) {
-    const padded = rawDnaMaxDisplay * 1.15;
+    const padded = rawDnaMaxDisplay * 1.08;
     const magnitude = Math.pow(10, Math.floor(Math.log10(padded)));
-    const step = magnitude >= 10 ? magnitude / 2 : 1;
+    const step = magnitude >= 100 ? magnitude / 5 : magnitude >= 10 ? magnitude / 2 : 1;
     dnaAxisMax = Math.ceil(padded / step) * step;
   }
 
@@ -1079,7 +1092,7 @@ export function computeSummaryStats({
     },
     {
       id: "percent",
-      label: "%",
+      label: "Percent",
       count: splitCounts.percent,
       percent: expenseCount > 0 ? Math.round((splitCounts.percent / expenseCount) * 100) : 0,
       colorVar: "var(--chart-3)"

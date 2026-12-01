@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { EChart } from "@/components/summary/EChart";
 import { SummaryChartCard } from "@/components/summary/SummaryChartCard";
-import { getSliceColorByIndex } from "@/lib/echartsTheme";
+import { getSliceColorByIndex, withColorAlpha } from "@/lib/echartsTheme";
 import { money } from "@/utils/format";
 
 function escapeHtml(text) {
@@ -21,16 +21,16 @@ export function CategoryBreakdownCard({
   const categories = categoryTreemap?.categories || [];
 
   const activeCategory = useMemo(
-    () => categories.find((c) => c.id === drilledCategoryId) || null,
+    () => categories.find((c) => c.id === drilledCategoryId && !c.isSingleBill) || null,
     [categories, drilledCategoryId]
   );
 
   const handleTileClick = useCallback(
     (params) => {
       if (activeCategory) return;
-      const catId = params?.data?.categoryId;
-      if (catId) {
-        setDrilledCategoryId(catId);
+      const d = params?.data;
+      if (d?.categoryId && !d.isSingleBill && d.billCount > 1) {
+        setDrilledCategoryId(d.categoryId);
       }
     },
     [activeCategory]
@@ -45,9 +45,14 @@ export function CategoryBreakdownCard({
     () => (theme) => {
       const { tokens } = theme;
       const isDrilled = Boolean(activeCategory);
+
       const nodes = isDrilled
-        ? activeCategory.children.map((bill) => {
-            const tileColor = getSliceColorByIndex(bill.colorIndex, tokens);
+        ? activeCategory.children.map((bill, idx, arr) => {
+            const baseColor = getSliceColorByIndex(bill.colorIndex, tokens);
+            const t = arr.length > 1 ? idx / (arr.length - 1) : 0;
+            const tileColor = withColorAlpha(baseColor, Number((1 - t * 0.24).toFixed(2)));
+            const isSmallBillTile = bill.pctOfCategory < 11;
+
             return {
               id: bill.id,
               name: bill.title,
@@ -60,6 +65,44 @@ export function CategoryBreakdownCard({
               pctOfCategory: bill.pctOfCategory,
               isLeaf: true,
               isAggregate: bill.isAggregate,
+              cursor: "default",
+              label: isSmallBillTile
+                ? {
+                    show: true,
+                    position: "inside",
+                    padding: [2, 4],
+                    color: tokens.tooltipText,
+                    fontFamily: tokens.fontFamily,
+                    fontSize: 11,
+                    fontWeight: 600,
+                    overflow: "truncate",
+                    formatter: () => money(bill.amountMinor, currency)
+                  }
+                : {
+                    show: true,
+                    position: "insideTopLeft",
+                    padding: [6, 8],
+                    overflow: "truncate",
+                    ellipsis: "…",
+                    formatter: () =>
+                      `{name|${bill.title}}\n{meta|${money(bill.amountMinor, currency)}}`,
+                    rich: {
+                      name: {
+                        fontSize: 12,
+                        fontWeight: 600,
+                        color: tokens.tooltipText,
+                        lineHeight: 16,
+                        fontFamily: tokens.fontFamily
+                      },
+                      meta: {
+                        fontSize: 11,
+                        fontWeight: 500,
+                        color: tokens.tooltipText,
+                        lineHeight: 15,
+                        fontFamily: tokens.fontFamily
+                      }
+                    }
+                  },
               itemStyle: {
                 color: tileColor,
                 borderRadius: 6
@@ -68,7 +111,7 @@ export function CategoryBreakdownCard({
                 focus: "none",
                 itemStyle: {
                   color: tileColor,
-                  opacity: 0.9,
+                  opacity: 0.92,
                   borderColor: tokens.surface
                 }
               }
@@ -76,6 +119,7 @@ export function CategoryBreakdownCard({
           })
         : categories.map((cat) => {
             const tileColor = getSliceColorByIndex(cat.colorIndex, tokens);
+            const isDrillable = !cat.isSingleBill && cat.billCount > 1;
             return {
               id: cat.id,
               categoryId: cat.id,
@@ -85,7 +129,10 @@ export function CategoryBreakdownCard({
               amountMinor: cat.amountMinor,
               pct: cat.pct,
               billCount: cat.billCount,
+              isSingleBill: cat.isSingleBill,
+              singleExpense: cat.singleExpense,
               isLeaf: false,
+              cursor: isDrillable ? "pointer" : "default",
               itemStyle: {
                 color: tileColor,
                 borderRadius: 6
@@ -124,6 +171,19 @@ export function CategoryBreakdownCard({
             }
 
             const billLabel = d.billCount === 1 ? "bill" : "bills";
+            if (d.isSingleBill && d.singleExpense) {
+              const payerSuffix = d.singleExpense.isCurrentUserPayer ? " (You)" : "";
+              return [
+                `<div style="font-weight:600;margin-bottom:2px">${escapeHtml(d.fullLabel)}</div>`,
+                `<div><span style="font-weight:600">${money(d.amountMinor, currency)}</span> (${d.pct}%) · 1 bill</div>`,
+                `<div style="opacity:0.85;max-width:220px;white-space:normal">${escapeHtml(
+                  d.singleExpense.title
+                )} · ${escapeHtml(d.singleExpense.payerName)}${payerSuffix}${
+                  d.singleExpense.dateLabel ? ` · ${escapeHtml(d.singleExpense.dateLabel)}` : ""
+                }</div>`
+              ].join("");
+            }
+
             return [
               `<div style="font-weight:600;margin-bottom:2px">${escapeHtml(d.fullLabel)}</div>`,
               `<div><span style="font-weight:600">${money(d.amountMinor, currency)}</span> (${d.pct}%) · ${d.billCount} ${billLabel}</div>`,
@@ -143,6 +203,7 @@ export function CategoryBreakdownCard({
             bottom: 2,
             roam: false,
             nodeClick: false,
+            visibleMin: 360,
             breadcrumb: { show: false },
             upperLabel: { show: false },
             visualDimension: undefined,
@@ -155,15 +216,12 @@ export function CategoryBreakdownCard({
             label: {
               show: true,
               position: "insideTopLeft",
-              padding: [8, 10],
+              padding: [6, 8],
               overflow: "truncate",
               ellipsis: "…",
               formatter: (param) => {
                 const d = param?.data;
                 if (!d) return "";
-                if (d.isLeaf) {
-                  return `{name|${d.name}}\n{meta|${money(d.amountMinor, currency)}}`;
-                }
                 return `{name|${d.name}}\n{meta|${d.pct}%}`;
               },
               rich: {
@@ -182,9 +240,6 @@ export function CategoryBreakdownCard({
                   fontFamily: tokens.fontFamily
                 }
               }
-            },
-            labelLayout: {
-              hideOverlap: true
             },
             data: nodes
           }
@@ -221,7 +276,7 @@ export function CategoryBreakdownCard({
     >
       <EChart
         option={option}
-        height={244}
+        height={248}
         notMerge
         onEvents={chartEvents}
         ariaLabel="Treemap of trip spending by category with bill drill-down"

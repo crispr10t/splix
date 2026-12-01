@@ -144,6 +144,9 @@ export function ExpenseSizesCard({ expenseSizes, splitStyle, currency = "INR" })
 
         {showSplitFooter && (
           <div className="mt-3 pt-3 border-t border-ink-100">
+            <p className="text-[11px] font-medium text-ink-400 mb-1.5">
+              Split style
+            </p>
             <div
               className="h-1.5 w-full rounded-full overflow-hidden flex gap-0.5 bg-ink-100"
               role="img"

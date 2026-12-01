@@ -66,7 +66,7 @@ export function SpendingDnaCard({ spendingDna, currency = "INR" }) {
         radar: {
           shape: "circle",
           center: ["50%", "52%"],
-          radius: isCompact ? "47%" : "60%",
+          radius: isCompact ? "49%" : "66%",
           splitNumber: 4,
           axisName: {
             color: tokens.axisText,
@@ -173,7 +173,7 @@ export function SpendingDnaCard({ spendingDna, currency = "INR" }) {
     >
       <EChart
         option={option}
-        height={244}
+        height={264}
         ariaLabel="Radar chart comparing your category spending share against the group average"
       />
     </SummaryChartCard>

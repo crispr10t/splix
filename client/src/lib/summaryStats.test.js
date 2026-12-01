@@ -473,10 +473,15 @@ test("Group 3 categoryTreemap and topExpenses share category colors and cap >10 
   assert.equal(stats.categoryTreemap.categories.length, 3);
   assert.equal(stats.categoryTreemap.categories[0].id, "stay");
   assert.equal(stats.categoryTreemap.categories[0].colorIndex, 0);
+  assert.equal(stats.categoryTreemap.categories[0].isSingleBill, true);
+  assert.equal(stats.categoryTreemap.categories[0].singleExpense.title, "Villa Stay");
   assert.equal(stats.categoryTreemap.categories[1].id, "entertainment");
   assert.equal(stats.categoryTreemap.categories[1].colorIndex, 1);
+  assert.equal(stats.categoryTreemap.categories[1].isSingleBill, true);
 
   const foodTreemap = stats.categoryTreemap.categories[2];
+  assert.equal(foodTreemap.isSingleBill, false);
+  assert.equal(foodTreemap.singleExpense, null);
   assert.equal(foodTreemap.children.length, 10); // top 9 + Other (3 bills)
   assert.equal(foodTreemap.children[9].name, "Other (3 bills)");
   assert.equal(foodTreemap.children[9].amountMinor, 5000 + 10000 + 15000);
@@ -488,10 +493,46 @@ test("Group 3 categoryTreemap and topExpenses share category colors and cap >10 
   assert.equal(stats.topExpenses.items[1].title, "Rafting");
   assert.equal(stats.topExpenses.items[1].categoryColorIndex, 1);
 
-  // Spending DNA is visible (>= 3 categories) and has axisMax > 0
+  // Spending DNA is visible (>= 3 categories) with tight axisMax (~1.08x peak)
+  // Peak share here is Stay = 8400 (8400 * 1.08 = 9072 -> rounds tightly to 9200 or <= 9400)
   assert.equal(stats.spendingDna.show, true);
-  assert.ok(stats.spendingDna.axisMax > 0);
+  assert.ok(stats.spendingDna.axisMax >= 8400 && stats.spendingDna.axisMax <= 9400);
   assert.equal(stats.spendingDna.axes.length, 3);
   assert.equal(stats.expenseSizes.totalBills, 14);
   assert.equal(stats.splitStyle.hasMixedSplitModes, false);
+  assert.equal(stats.splitStyle.items[0].label, "Equal");
+});
+
+test("mixed splitStyle uses 'Percent' label instead of '%'", () => {
+  const expenses = [
+    {
+      id: "e1",
+      title: "A",
+      amountMinor: 10000,
+      paidByParticipantId: "p1",
+      category: "food",
+      splitMode: "even",
+      splitJson: { p1: 5000, p2: 5000 }
+    },
+    {
+      id: "e2",
+      title: "B",
+      amountMinor: 10000,
+      paidByParticipantId: "p1",
+      category: "food",
+      splitMode: "percentage",
+      splitJson: { p1: 7000, p2: 3000 }
+    }
+  ];
+
+  const stats = computeSummaryStats({
+    expenses,
+    participants: [{ id: "p1", name: "Piyush" }, { id: "p2", name: "Tanmay" }]
+  });
+
+  assert.equal(stats.splitStyle.hasMixedSplitModes, true);
+  assert.deepEqual(
+    stats.splitStyle.items.map((i) => i.label),
+    ["Equal", "Percent"]
+  );
 });
