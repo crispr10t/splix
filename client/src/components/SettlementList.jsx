@@ -262,39 +262,23 @@ export function SettlementList({
         onClick={() => {
           if (!readOnly) openSettleModal(item);
         }}
-        className="group flex flex-col gap-1.5 rounded-2xl border border-ink-200 bg-white/95 p-3.5 sm:px-4 sm:py-3.5 transition-all duration-150 hover:border-ink-300 hover:shadow-xs cursor-pointer"
+        className={`group flex items-center justify-between gap-3 rounded-2xl border border-ink-200 bg-white/95 px-3.5 py-3 sm:px-4 sm:py-3.5 transition-all duration-150 ${
+          !readOnly ? "hover:border-ink-300 hover:shadow-xs cursor-pointer" : ""
+        }`}
       >
-        <div className="flex items-center justify-between gap-3 min-w-0">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <div className="flex items-center gap-1 shrink-0">
-              <UserAvatar
-                name={item.fromName}
-                size="md"
-                className="h-8 w-8 text-xs shadow-2xs"
-              />
-              <ArrowRight className="h-3.5 w-3.5 text-ink-300 shrink-0" />
-              <UserAvatar
-                name={item.toName}
-                size="md"
-                className="h-8 w-8 text-xs shadow-2xs"
-              />
-            </div>
+        <p className="text-xs sm:text-sm font-semibold text-ink-900 min-w-0 flex-1 leading-snug break-words">
+          <span>{item.fromName}</span>
+          <span className="font-normal text-ink-500 mx-1">owes</span>
+          <span>{item.toName}</span>
+        </p>
 
-            <div className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-ink-900 min-w-0 truncate">
-              <span className="text-ink-900">{item.fromName}</span>
-              <span className="font-normal text-ink-500">owes</span>
-              <span className="text-ink-900">{item.toName}</span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1 shrink-0">
-            <span className="text-sm sm:text-base font-bold text-ink-900 tabular-nums">
-              {money(item.amountMinor, currency)}
-            </span>
-            {!readOnly && (
-              <ChevronRight className="h-4 w-4 text-ink-400 group-hover:text-ink-700 transition-colors" />
-            )}
-          </div>
+        <div className="flex items-center gap-1 shrink-0">
+          <span className="text-sm sm:text-base font-bold text-ink-900 tabular-nums whitespace-nowrap">
+            {money(item.amountMinor, currency)}
+          </span>
+          {!readOnly && (
+            <ChevronRight className="h-4 w-4 text-ink-400 group-hover:text-ink-700 transition-colors" />
+          )}
         </div>
       </div>
     );
