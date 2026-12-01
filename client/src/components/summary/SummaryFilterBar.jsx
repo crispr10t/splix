@@ -16,7 +16,7 @@ export function SummaryFilterBar({
   return (
     <nav
       aria-label="Summary sections"
-      className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {pills.map((pill) => {
         const isActive = activeSection === pill.id;
@@ -26,7 +26,7 @@ export function SummaryFilterBar({
             type="button"
             onClick={() => onSelectSection?.(pill.id)}
             aria-pressed={isActive}
-            className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+            className={`shrink-0 rounded-full px-2.5 sm:px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
               isActive
                 ? "bg-ink-900 text-white shadow-2xs"
                 : "bg-white/90 text-ink-600 border border-ink-200/80 hover:text-ink-900 hover:border-ink-300"

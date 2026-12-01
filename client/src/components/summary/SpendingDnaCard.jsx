@@ -22,8 +22,49 @@ function formatSignedDeltaLabel(deltaMinor, currency) {
   return `${sign}${money(roundedWholeMinor, currency)}`;
 }
 
+function computeSnappedBounds(minRaw, maxRaw) {
+  const rawSpan = Math.max(100, maxRaw - minRaw);
+  const padMin = minRaw < 0 ? Math.min(minRaw * 1.48, minRaw - rawSpan * 0.36) : 0;
+  const padMax =
+    maxRaw > 0
+      ? Math.max(maxRaw * 1.38, maxRaw + rawSpan * 0.28)
+      : minRaw < 0
+      ? 0
+      : 100;
+
+  const paddedSpan = Math.max(100, padMax - padMin);
+  const candidateSteps = [
+    100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000
+  ];
+
+  let interval = candidateSteps[candidateSteps.length - 1];
+  for (const step of candidateSteps) {
+    const snappedMin = Math.floor(padMin / step) * step;
+    const snappedMax = Math.ceil(padMax / step) * step;
+    const tickCount = Math.round((snappedMax - snappedMin) / step);
+    if (tickCount >= 3 && tickCount <= 6) {
+      interval = step;
+      return { axisMin: snappedMin, axisMax: snappedMax, interval };
+    }
+  }
+  if (paddedSpan > 300000) {
+    const mag = Math.pow(10, Math.floor(Math.log10(paddedSpan / 4)));
+    interval = Math.ceil((paddedSpan / 5) / mag) * mag;
+  }
+  return {
+    axisMin: Math.floor(padMin / interval) * interval,
+    axisMax: Math.ceil(padMax / interval) * interval,
+    interval
+  };
+}
+
 export function SpendingDnaCard({ spendingDna, currency = "INR" }) {
-  const { show = false, compareName = "You", axes = [] } = spendingDna || {};
+  const {
+    show = false,
+    isPersonal = true,
+    compareName = "You",
+    axes = []
+  } = spendingDna || {};
 
   const chartHeight = useMemo(
     () => Math.max(168, axes.length * 40 + 28),
@@ -35,14 +76,7 @@ export function SpendingDnaCard({ spendingDna, currency = "INR" }) {
       const { tokens } = theme;
       const minVal = Math.min(0, ...axes.map((a) => a.delta));
       const maxVal = Math.max(0, ...axes.map((a) => a.delta));
-      const totalSpan = Math.max(100, maxVal - minVal);
-
-      const axisMin =
-        minVal < 0 ? Math.min(minVal * 1.48, minVal - totalSpan * 0.36) : 0;
-      const axisMax =
-        maxVal > 0
-          ? Math.max(maxVal * 1.38, maxVal + totalSpan * 0.28)
-          : Math.max(100, Math.abs(minVal) * 0.18);
+      const { axisMin, axisMax, interval } = computeSnappedBounds(minVal, maxVal);
 
       return {
         animationDuration: 380,
@@ -104,7 +138,7 @@ export function SpendingDnaCard({ spendingDna, currency = "INR" }) {
           type: "value",
           min: axisMin,
           max: axisMax,
-          splitNumber: 4,
+          interval,
           axisLine: { show: false },
           axisTick: { show: false },
           splitLine: {
@@ -228,8 +262,12 @@ export function SpendingDnaCard({ spendingDna, currency = "INR" }) {
 
   return (
     <SummaryChartCard
-      title="Your Spend vs. Avg"
-      subtitle="Your share minus group average"
+      title={isPersonal ? "Your Spend vs. Avg" : `${compareName} vs. Avg`}
+      subtitle={
+        isPersonal
+          ? "Your share minus group average"
+          : `${compareName}'s share minus group average`
+      }
       rightSlot={rightSlot}
     >
       <div className="flex flex-col justify-center h-full">

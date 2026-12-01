@@ -12,6 +12,9 @@ import { CategoryBreakdownCard } from "@/components/summary/CategoryBreakdownCar
 import { TopExpensesCard } from "@/components/summary/TopExpensesCard";
 import { SpendingDnaCard } from "@/components/summary/SpendingDnaCard";
 import { ExpenseSizesCard } from "@/components/summary/ExpenseSizesCard";
+import { SpendOverTimeCard } from "@/components/summary/SpendOverTimeCard";
+import { RunningBalanceCard } from "@/components/summary/RunningBalanceCard";
+import { CalendarHeatmapCard } from "@/components/summary/CalendarHeatmapCard";
 
 export function SummaryTab({
   expenses = [],
@@ -47,23 +50,36 @@ export function SummaryTab({
     );
   }
 
+  const hasSpendingDna = Boolean(stats.spendingDna?.show);
+  const hasSpendOverTime = Boolean(stats.spendOverTime?.show);
+  const hasRunningBalance = Boolean(stats.runningBalance?.show);
+  const hasCalendarHeatmap = Boolean(
+    stats.calendarHeatmap?.show && (stats.calendarHeatmap?.spanDays || 0) >= 14
+  );
+  const showTimeSection =
+    hasSpendOverTime || hasRunningBalance || hasCalendarHeatmap;
+
   const populatedSections = [
     { id: "overview", label: "Overview" },
     { id: "people", label: "People" },
-    { id: "spending", label: "Spending" }
+    { id: "spending", label: "Spending" },
+    ...(showTimeSection ? [{ id: "time", label: "Time" }] : [])
   ];
 
-  const hasSpendingDna = Boolean(stats.spendingDna?.show);
+  const effectiveActiveSection =
+    activeSection === "all" || populatedSections.some((s) => s.id === activeSection)
+      ? activeSection
+      : "all";
 
   return (
     <div className="space-y-5 pb-2">
       <SummaryFilterBar
         sections={populatedSections}
-        activeSection={activeSection}
+        activeSection={effectiveActiveSection}
         onSelectSection={setActiveSection}
       />
 
-      {(activeSection === "all" || activeSection === "overview") && (
+      {(effectiveActiveSection === "all" || effectiveActiveSection === "overview") && (
         <SummarySection id="overview" title="Overview">
           <SummaryBentoHeader stats={stats} currency={currency} />
           <SettlementProgressCard
@@ -77,7 +93,7 @@ export function SummaryTab({
         </SummarySection>
       )}
 
-      {(activeSection === "all" || activeSection === "people") && (
+      {(effectiveActiveSection === "all" || effectiveActiveSection === "people") && (
         <SummarySection id="people" title="People">
           <PaidVsConsumedCard
             paidVsConsumed={stats.paidVsConsumed}
@@ -90,7 +106,7 @@ export function SummaryTab({
         </SummarySection>
       )}
 
-      {(activeSection === "all" || activeSection === "spending") && (
+      {(effectiveActiveSection === "all" || effectiveActiveSection === "spending") && (
         <SummarySection id="spending" title="Spending">
           <CategoryBreakdownCard
             categoryTreemap={stats.categoryTreemap}
@@ -114,6 +130,33 @@ export function SummaryTab({
           />
         </SummarySection>
       )}
+
+      {(effectiveActiveSection === "all" || effectiveActiveSection === "time") &&
+        showTimeSection && (
+          <SummarySection id="time" title="Time">
+            {hasSpendOverTime && (
+              <SpendOverTimeCard
+                spendOverTime={stats.spendOverTime}
+                currency={currency}
+                className={hasRunningBalance ? "" : "md:col-span-2"}
+              />
+            )}
+            {hasRunningBalance && (
+              <RunningBalanceCard
+                runningBalance={stats.runningBalance}
+                currency={currency}
+                className={hasSpendOverTime ? "" : "md:col-span-2"}
+              />
+            )}
+            {hasCalendarHeatmap && (
+              <CalendarHeatmapCard
+                calendarHeatmap={stats.calendarHeatmap}
+                currency={currency}
+                className="md:col-span-2"
+              />
+            )}
+          </SummarySection>
+        )}
     </div>
   );
 }

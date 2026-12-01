@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { EChart } from "@/components/summary/EChart";
 import { SummaryChartCard } from "@/components/summary/SummaryChartCard";
+import { getPersonColorByIndex } from "@/lib/echartsTheme";
 import { money } from "@/utils/format";
 
 function escapeHtml(text) {
@@ -9,17 +10,6 @@ function escapeHtml(text) {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
-}
-
-function resolveSliceColor(colorIndex, tokens) {
-  const palette = [
-    tokens.chart1,
-    tokens.chart2,
-    tokens.chart3,
-    tokens.chart4,
-    tokens.chart5
-  ];
-  return colorIndex >= 0 ? palette[colorIndex % palette.length] : tokens.neutral;
 }
 
 export function WhoCarriedItCard({ whoCarriedIt, currency = "INR" }) {
@@ -140,7 +130,7 @@ export function WhoCarriedItCard({ whoCarriedIt, currency = "INR" }) {
               }
             },
             data: slices.map((slice) => {
-              const sliceColor = resolveSliceColor(slice.colorIndex, tokens);
+              const sliceColor = getPersonColorByIndex(slice.colorIndex, tokens);
               return {
                 id: slice.id,
                 name: slice.displayName,
@@ -254,8 +244,6 @@ export function WhoCarriedItCard({ whoCarriedIt, currency = "INR" }) {
                   key={slice.id}
                   type="button"
                   onMouseEnter={() => handleHighlight(idx, slice.id)}
-                  onFocus={() => handleHighlight(idx, slice.id)}
-                  onBlur={handleDownplay}
                   onClick={() =>
                     isHighlighted ? handleDownplay() : handleHighlight(idx, slice.id)
                   }

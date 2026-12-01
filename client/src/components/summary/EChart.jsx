@@ -6,6 +6,31 @@ import {
   subscribeThemeChange
 } from "@/lib/echartsTheme";
 
+const mountedCharts = new Set();
+
+function handleDocumentPointerDown(event) {
+  for (const entry of mountedCharts) {
+    if (entry.el && !entry.el.contains(event.target) && !entry.instance.isDisposed()) {
+      entry.instance.dispatchAction({ type: "hideTip" });
+    }
+  }
+}
+
+function registerChartInstance(entry) {
+  if (typeof document === "undefined") return;
+  if (mountedCharts.size === 0) {
+    document.addEventListener("pointerdown", handleDocumentPointerDown, true);
+  }
+  mountedCharts.add(entry);
+}
+
+function unregisterChartInstance(entry) {
+  mountedCharts.delete(entry);
+  if (typeof document !== "undefined" && mountedCharts.size === 0) {
+    document.removeEventListener("pointerdown", handleDocumentPointerDown, true);
+  }
+}
+
 function mergeTooltipOption(baseTooltip, optionTooltip) {
   if (optionTooltip === false) return false;
   return {
@@ -22,7 +47,7 @@ function mergeTooltipOption(baseTooltip, optionTooltip) {
 /**
  * Responsive, StrictMode-safe Apache ECharts wrapper.
  * Automatically binds CSS-variable theming, ResizeObserver updates,
- * `confine: true` tooltips, and `touch-action: pan-y` scroll protection.
+ * `confine: true` tooltips, outside-tap tooltip dismissal, and `touch-action: pan-y`.
  */
 export function EChart({
   option,
@@ -77,6 +102,8 @@ export function EChart({
         typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 2) : 2
     });
     chartRef.current = instance;
+    const registryEntry = { instance, el };
+    registerChartInstance(registryEntry);
     onChartReady?.(instance);
 
     let resizeObserver = null;
@@ -90,6 +117,7 @@ export function EChart({
     }
 
     return () => {
+      unregisterChartInstance(registryEntry);
       onChartReady?.(null);
       resizeObserver?.disconnect();
       if (!instance.isDisposed()) {
@@ -133,7 +161,7 @@ export function EChart({
       ref={containerRef}
       role={ariaLabel ? "img" : undefined}
       aria-label={ariaLabel}
-      className={`w-full touch-pan-y select-none ${className}`.trim()}
+      className={`w-full min-w-0 overflow-hidden touch-pan-y select-none ${className}`.trim()}
       style={{
         height: boxHeight,
         touchAction: "pan-y",

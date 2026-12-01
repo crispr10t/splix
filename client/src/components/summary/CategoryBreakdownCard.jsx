@@ -123,11 +123,11 @@ export function CategoryBreakdownCard({
             const compactAmt = compactMoney(cat.amountMinor, currency);
 
             const tileLabel =
-              cat.pct >= 12
+              cat.pct >= 18
                 ? {
                     show: true,
                     position: "insideTopLeft",
-                    padding: [6, 8],
+                    padding: [5, 6],
                     overflow: "truncate",
                     ellipsis: "…",
                     formatter: () => `{name|${cat.name}}\n{meta|${compactAmt} · ${cat.pct}%}`,
@@ -148,27 +148,27 @@ export function CategoryBreakdownCard({
                       }
                     }
                   }
-                : cat.pct >= 5
+                : cat.pct >= 10
                 ? {
                     show: true,
-                    position: "inside",
-                    padding: [2, 4],
+                    position: "insideTopLeft",
+                    padding: [5, 6],
                     overflow: "truncate",
                     ellipsis: "…",
-                    formatter: () => `{name|${cat.name}}\n{meta|${cat.pct}%}`,
+                    formatter: () => `{name|${cat.name}}\n{meta|${compactAmt}}`,
                     rich: {
                       name: {
                         fontSize: 11,
                         fontWeight: 600,
                         color: tokens.tooltipText,
-                        lineHeight: 14,
+                        lineHeight: 15,
                         fontFamily: tokens.fontFamily
                       },
                       meta: {
-                        fontSize: 10,
+                        fontSize: 10.5,
                         fontWeight: 500,
                         color: tokens.tooltipText,
-                        lineHeight: 13,
+                        lineHeight: 14,
                         fontFamily: tokens.fontFamily
                       }
                     }

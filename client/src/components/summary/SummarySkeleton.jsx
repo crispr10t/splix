@@ -7,6 +7,7 @@ export function SummarySkeleton() {
         <div className="h-6 w-20 rounded-full bg-ink-100" />
         <div className="h-6 w-16 rounded-full bg-ink-100" />
         <div className="h-6 w-20 rounded-full bg-ink-100" />
+        <div className="h-6 w-14 rounded-full bg-ink-100" />
       </div>
 
       {/* Overview Section Skeleton */}
@@ -63,8 +64,8 @@ export function SummarySkeleton() {
         </div>
       </div>
 
-      {/* People & Spending Section Skeletons */}
-      {["w-16", "w-20"].map((labelW, sIdx) => (
+      {/* People, Spending & Time Section Skeletons */}
+      {["w-16", "w-20", "w-14"].map((labelW, sIdx) => (
         <div key={sIdx} className="space-y-2">
           <div className={`h-3.5 ${labelW} rounded bg-ink-200/80`} />
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">

@@ -184,7 +184,7 @@ test("runningBalance tracks expenses and settlements across zero crossing accura
   assert.equal(p1Stats.runningBalance.series.length, 4); // Start + 2 expenses + 1 settlement
   assert.equal(p1Stats.runningBalance.currentNetMinor, 439300);
 
-  // View mode (no selectedParticipantId) hides runningBalance
+  // View mode (no selectedParticipantId) hides Just You while keeping Everyone mode enabled
   const viewStats = computeSummaryStats({
     expenses,
     participants: [
@@ -194,7 +194,10 @@ test("runningBalance tracks expenses and settlements across zero crossing accura
     ],
     settlementHistory
   });
-  assert.equal(viewStats.runningBalance.show, false);
+  assert.equal(viewStats.runningBalance.show, true);
+  assert.equal(viewStats.runningBalance.hasJustYou, false);
+  assert.equal(viewStats.runningBalance.series.length, 0);
+  assert.equal(viewStats.runningBalance.everyone.members.length, 3);
 });
 
 test("rich multi-date, mixed-split trip enables Timeline, DNA, Budget King, and mixed split footer", () => {
@@ -604,4 +607,176 @@ test("mixed splitStyle uses 'Percent' label instead of '%'", () => {
     stats.splitStyle.items.map((i) => i.label),
     ["Equal", "Percent"]
   );
+});
+
+test("paidVsConsumed exposes settledDeltaMinor/afterSettlementsMinor and Who Carried It uses Person palette", () => {
+  const expenses = [
+    {
+      id: "e1",
+      title: "Hotel",
+      amountMinor: 100000,
+      paidByParticipantId: "p1",
+      category: "stay",
+      date: "2026-11-12",
+      splitJson: { p1: 50000, p2: 50000 }
+    },
+    {
+      id: "e2",
+      title: "Dinner",
+      amountMinor: 20000,
+      paidByParticipantId: "p1",
+      category: "food",
+      date: "2026-11-13",
+      splitJson: { p1: 10000, p2: 10000 }
+    }
+  ];
+
+  const stats = computeSummaryStats({
+    expenses,
+    participants: [
+      { id: "p1", name: "Piyush" },
+      { id: "p2", name: "Kabir" }
+    ],
+    settlementHistory: [
+      {
+        id: "s1",
+        fromParticipantId: "p2",
+        toParticipantId: "p1",
+        amountMinor: 40000,
+        date: "2026-11-14"
+      }
+    ],
+    selectedParticipantId: "p1"
+  });
+
+  const piyush = stats.paidVsConsumed.find((m) => m.id === "p1");
+  const kabir = stats.paidVsConsumed.find((m) => m.id === "p2");
+  assert.equal(piyush.netGapMinor, 60000);
+  assert.equal(piyush.settledDeltaMinor, -40000);
+  assert.equal(piyush.afterSettlementsMinor, 20000);
+  assert.equal(kabir.netGapMinor, -60000);
+  assert.equal(kabir.settledDeltaMinor, 40000);
+  assert.equal(kabir.afterSettlementsMinor, -20000);
+
+  assert.equal(stats.whoCarriedIt.amount[0].colorVar, "var(--chart-person-1)");
+});
+
+test("spendOverTime and calendarHeatmap enforce >=2 date and >=14 day gating", () => {
+  const singleDate = computeSummaryStats({
+    expenses: [
+      {
+        id: "e1",
+        title: "Snacks",
+        amountMinor: 15000,
+        paidByParticipantId: "p1",
+        category: "food",
+        date: "2026-11-12",
+        splitJson: { p1: 7500, p2: 7500 }
+      }
+    ],
+    participants: [{ id: "p1", name: "A" }, { id: "p2", name: "B" }],
+    selectedParticipantId: "p1"
+  });
+  assert.equal(singleDate.spendOverTime, null);
+  assert.equal(singleDate.calendarHeatmap, null);
+  assert.equal(singleDate.runningBalance.show, false);
+
+  // 5-day trip: spendOverTime + runningBalance enabled, calendarHeatmap strictly null
+  const fiveDay = computeSummaryStats({
+    expenses: [
+      {
+        id: "e1",
+        title: "Cab",
+        amountMinor: 10000,
+        paidByParticipantId: "p1",
+        category: "transport",
+        date: "2026-11-12",
+        splitJson: { p1: 5000, p2: 5000 }
+      },
+      {
+        id: "e2",
+        title: "Resort",
+        amountMinor: 50000,
+        paidByParticipantId: "p2",
+        category: "stay",
+        date: "2026-11-16",
+        splitJson: { p1: 25000, p2: 25000 }
+      }
+    ],
+    participants: [{ id: "p1", name: "Piyush" }, { id: "p2", name: "Kabir" }],
+    selectedParticipantId: ""
+  });
+  assert.equal(fiveDay.spendOverTime.show, true);
+  assert.equal(fiveDay.spendOverTime.daySpan, 5);
+  assert.equal(fiveDay.spendOverTime.days[1].topBillTitle, "Resort");
+  assert.equal(fiveDay.spendOverTime.days[1].cumulativeMinor, 60000);
+  assert.equal(fiveDay.calendarHeatmap, null);
+  // View mode still shows Everyone runningBalance
+  assert.equal(fiveDay.runningBalance.show, true);
+  assert.equal(fiveDay.runningBalance.hasJustYou, false);
+  assert.equal(fiveDay.runningBalance.everyone.members.length, 2);
+
+  // 16-day trip unlocks calendarHeatmap with contiguous daily entries
+  const sixteenDay = computeSummaryStats({
+    expenses: [
+      {
+        id: "e1",
+        title: "Start",
+        amountMinor: 10000,
+        paidByParticipantId: "p1",
+        date: "2026-11-01",
+        splitJson: { p1: 5000, p2: 5000 }
+      },
+      {
+        id: "e2",
+        title: "End",
+        amountMinor: 25000,
+        paidByParticipantId: "p2",
+        date: "2026-11-16",
+        splitJson: { p1: 12500, p2: 12500 }
+      }
+    ],
+    participants: [{ id: "p1", name: "Piyush" }, { id: "p2", name: "Kabir" }],
+    selectedParticipantId: "p1"
+  });
+  assert.equal(sixteenDay.calendarHeatmap.show, true);
+  assert.equal(sixteenDay.calendarHeatmap.spanDays, 16);
+  assert.equal(sixteenDay.calendarHeatmap.entries.length, 16);
+  assert.equal(sixteenDay.calendarHeatmap.maxDailyMinor, 25000);
+});
+
+test("runningBalance.everyone caps >6 members to top 6 while keeping active user", () => {
+  const participants = Array.from({ length: 8 }, (_, idx) => ({
+    id: `p${idx + 1}`,
+    name: `User ${idx + 1}`
+  }));
+  const expenses = [
+    {
+      id: "e1",
+      title: "Big Hotel",
+      amountMinor: 700000,
+      paidByParticipantId: "p1",
+      date: "2026-11-10",
+      splitJson: { p1: 100000, p2: 100000, p3: 100000, p4: 100000, p5: 100000, p6: 100000, p7: 100000 }
+    },
+    {
+      id: "e2",
+      title: "Tea for User 8",
+      amountMinor: 2000,
+      paidByParticipantId: "p8",
+      date: "2026-11-11",
+      splitJson: { p8: 1000, p1: 1000 }
+    }
+  ];
+
+  const stats = computeSummaryStats({
+    expenses,
+    participants,
+    selectedParticipantId: "p8"
+  });
+
+  assert.equal(stats.runningBalance.show, true);
+  assert.equal(stats.runningBalance.everyone.isCapped, true);
+  assert.equal(stats.runningBalance.everyone.members.length, 6);
+  assert.ok(stats.runningBalance.everyone.members.some((m) => m.id === "p8"));
 });

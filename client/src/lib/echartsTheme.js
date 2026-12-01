@@ -1,9 +1,14 @@
 const FALLBACK_TOKENS = {
   chart1: "rgb(29, 144, 92)",
-  chart2: "rgb(218, 134, 27)",
-  chart3: "rgb(50, 134, 131)",
-  chart4: "rgb(86, 97, 179)",
-  chart5: "rgb(138, 81, 184)",
+  chart2: "rgb(216, 162, 19)",
+  chart3: "rgb(35, 134, 159)",
+  chart4: "rgb(77, 92, 199)",
+  chart5: "rgb(131, 82, 194)",
+  person1: "rgb(19, 126, 216)",
+  person2: "rgb(214, 41, 116)",
+  person3: "rgb(218, 108, 27)",
+  person4: "rgb(45, 159, 132)",
+  person5: "rgb(169, 66, 169)",
   neutral: "rgb(108, 137, 124)",
   track: "rgb(232, 238, 235)",
   grid: "rgb(220, 229, 224)",
@@ -79,6 +84,17 @@ export function getSliceColorByIndex(colorIndex, tokens) {
   return colorIndex >= 0 ? palette[colorIndex % palette.length] : tokens.neutral;
 }
 
+export function getPersonColorByIndex(colorIndex, tokens) {
+  const palette = [
+    tokens.person1,
+    tokens.person2,
+    tokens.person3,
+    tokens.person4,
+    tokens.person5
+  ];
+  return colorIndex >= 0 ? palette[colorIndex % palette.length] : tokens.neutral;
+}
+
 function readCssVar(styles, name, fallback) {
   const value = styles.getPropertyValue(name)?.trim();
   return normalizeCssColor(value, fallback);
@@ -102,6 +118,11 @@ export function getEChartsTokens() {
     chart3: readCssVar(rootStyles, "--chart-3", FALLBACK_TOKENS.chart3),
     chart4: readCssVar(rootStyles, "--chart-4", FALLBACK_TOKENS.chart4),
     chart5: readCssVar(rootStyles, "--chart-5", FALLBACK_TOKENS.chart5),
+    person1: readCssVar(rootStyles, "--chart-person-1", FALLBACK_TOKENS.person1),
+    person2: readCssVar(rootStyles, "--chart-person-2", FALLBACK_TOKENS.person2),
+    person3: readCssVar(rootStyles, "--chart-person-3", FALLBACK_TOKENS.person3),
+    person4: readCssVar(rootStyles, "--chart-person-4", FALLBACK_TOKENS.person4),
+    person5: readCssVar(rootStyles, "--chart-person-5", FALLBACK_TOKENS.person5),
     neutral: readCssVar(rootStyles, "--chart-neutral", FALLBACK_TOKENS.neutral),
     track: readCssVar(rootStyles, "--chart-track", FALLBACK_TOKENS.track),
     grid: readCssVar(rootStyles, "--chart-grid", FALLBACK_TOKENS.grid),

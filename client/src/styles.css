@@ -57,11 +57,17 @@
     --space-page: clamp(1.25rem, 4vw, 4rem);
     /* Semantic chart & money-status tokens (Splix light theme + multi-theme foundation) */
     --chart-1: hsl(153 66% 34%);
-    --chart-2: hsl(34 78% 48%);
-    --chart-3: hsl(178 46% 36%);
-    --chart-4: hsl(234 38% 52%);
-    --chart-5: hsl(274 42% 52%);
+    --chart-2: hsl(44 84% 46%);
+    --chart-3: hsl(192 64% 38%);
+    --chart-4: hsl(236 52% 54%);
+    --chart-5: hsl(268 48% 54%);
     --chart-neutral: hsl(154 12% 48%);
+    /* Dedicated People palette (Cobalt, Rose Berry, Terracotta, Mint, Plum) */
+    --chart-person-1: hsl(206 84% 46%);
+    --chart-person-2: hsl(334 68% 50%);
+    --chart-person-3: hsl(26 78% 48%);
+    --chart-person-4: hsl(166 56% 40%);
+    --chart-person-5: hsl(300 44% 46%);
     --chart-grid: hsl(150 14% 88%);
     --chart-track: hsl(150 15% 92%);
     --chart-axis-text: hsl(155 14% 32%);

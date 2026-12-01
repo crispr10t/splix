@@ -8,6 +8,14 @@ const CHART_COLOR_VARS = [
   "var(--chart-5)"
 ];
 
+const PERSON_COLOR_VARS = [
+  "var(--chart-person-1)",
+  "var(--chart-person-2)",
+  "var(--chart-person-3)",
+  "var(--chart-person-4)",
+  "var(--chart-person-5)"
+];
+
 /**
  * Largest-remainder (Hamilton) percentage rounding so integer slices always sum to 100%.
  */
@@ -118,6 +126,7 @@ export function computeSummaryStats({
         name: p.name,
         paidMinor: 0,
         consumedMinor: 0,
+        settledDeltaMinor: 0,
         billCount: 0,
         consumedByCat: new Map()
       }
@@ -214,17 +223,25 @@ export function computeSummaryStats({
         label: parsedDate.label,
         localMidTs: parsedDate.localMidTs,
         dailyMinor: 0,
-        billCount: 0
+        billCount: 0,
+        topBillMinor: -1,
+        topBillTitle: ""
       };
       existingDay.dailyMinor += amountMinor;
       existingDay.billCount += 1;
+      if (amountMinor > existingDay.topBillMinor) {
+        existingDay.topBillMinor = amountMinor;
+        existingDay.topBillTitle = expense?.title || "Expense";
+      }
       dayBuckets.set(parsedDate.dateKey, existingDay);
     }
 
+    const createdAtObj = parseExpenseDateObj(expense?.createdAt);
     chronologicalExpenses.push({
       expense,
       idx,
       ts: parsedDate?.timestamp ?? idx,
+      createdAtMs: createdAtObj ? createdAtObj.getTime() : idx,
       dateLabel: parsedDate?.label || "",
       payerId,
       payerName,
@@ -251,6 +268,16 @@ export function computeSummaryStats({
     const splitMode = classifySplitMode(expense);
     splitCounts[splitMode] += 1;
   });
+
+  // Track recorded settlements per member so tooltips reconcile with live Net Balances
+  for (const s of safeHistory) {
+    const amt = Math.round(Number(s?.amountMinor || 0));
+    if (amt <= 0) continue;
+    const fromMember = memberMap.get(s?.fromParticipantId);
+    const toMember = memberMap.get(s?.toParticipantId);
+    if (fromMember) fromMember.settledDeltaMinor += amt;
+    if (toMember) toMember.settledDeltaMinor -= amt;
+  }
 
   const rawAvgMinor = participantCount > 0 ? totalSpendMinor / participantCount : 0;
   const avgPerPersonMinor = participantCount > 0 ? Math.round(rawAvgMinor) : 0;
@@ -283,6 +310,8 @@ export function computeSummaryStats({
     .map((m) => {
       const isCurrentUser = Boolean(selectedParticipantId && m.id === selectedParticipantId);
       const netGapMinor = m.paidMinor - m.consumedMinor;
+      const settledDeltaMinor = m.settledDeltaMinor || 0;
+      const afterSettlementsMinor = netGapMinor + settledDeltaMinor;
       return {
         id: m.id,
         name: m.name,
@@ -291,6 +320,8 @@ export function computeSummaryStats({
         paidMinor: m.paidMinor,
         consumedMinor: m.consumedMinor,
         netGapMinor,
+        settledDeltaMinor,
+        afterSettlementsMinor,
         paid: m.paidMinor / 100,
         consumed: m.consumedMinor / 100,
         netGap: netGapMinor / 100,
@@ -323,6 +354,20 @@ export function computeSummaryStats({
   payersByAmount.forEach((m, idx) => {
     payerColorIndexMap.set(m.id, idx < 5 ? idx : -1);
   });
+
+  // Stable full-group People color map so payers match Who Carried It across cards
+  const personColorIndexMap = new Map(payerColorIndexMap);
+  let nextFreePersonSlot = payersByAmount.length < 5 ? payersByAmount.length : -1;
+  for (const m of participantBreakdown) {
+    if (!personColorIndexMap.has(m.id)) {
+      if (nextFreePersonSlot >= 0 && nextFreePersonSlot < 5) {
+        personColorIndexMap.set(m.id, nextFreePersonSlot);
+        nextFreePersonSlot += 1;
+      } else {
+        personColorIndexMap.set(m.id, -1);
+      }
+    }
+  }
 
   function buildCarriedSlices(mode) {
     const sorted =
@@ -375,7 +420,7 @@ export function computeSummaryStats({
     return combined.map((slice, idx) => {
       const colorVar =
         slice.colorIndex >= 0
-          ? CHART_COLOR_VARS[slice.colorIndex % CHART_COLOR_VARS.length]
+          ? PERSON_COLOR_VARS[slice.colorIndex % PERSON_COLOR_VARS.length]
           : "var(--chart-neutral)";
       const amountPercent = amountPercents[idx] ?? 0;
       const billsPercent = billsPercents[idx] ?? 0;
@@ -711,103 +756,231 @@ export function computeSummaryStats({
       })
   };
 
-  // Running Net Balance Timeline (Profit/Loss Line for active user)
-  let runningBalance = {
-    show: false,
-    currentNetMinor: 0,
-    series: []
-  };
-
-  if (selectedParticipantId) {
-    const events = [];
-    for (const item of chronologicalExpenses) {
-      const exp = item.expense;
-      const amt = Math.round(Number(exp?.amountMinor || 0));
-      const paidByMe = exp?.paidByParticipantId === selectedParticipantId;
-      const myShare = Math.round(Number(exp?.splitJson?.[selectedParticipantId] || 0));
-      if (!paidByMe && myShare === 0) continue;
-
-      const deltaMinor = (paidByMe ? amt : 0) - myShare;
-      events.push({
-        ts: item.ts,
-        order: 0,
-        seq: item.idx,
-        title: exp?.title || "Expense",
-        dateLabel: item.dateLabel,
-        deltaMinor,
-        kind: "expense"
-      });
+  // Running Net Balance Timeline (Group 4: Just You profit/loss + Everyone multi-line)
+  const allChronEvents = [];
+  for (const item of chronologicalExpenses) {
+    const exp = item.expense;
+    const amt = Math.round(Number(exp?.amountMinor || 0));
+    const memberDeltas = new Map();
+    if (item.payerId && memberMap.has(item.payerId)) {
+      memberDeltas.set(item.payerId, (memberDeltas.get(item.payerId) || 0) + amt);
     }
+    for (const [pId, rawShare] of Object.entries(exp?.splitJson || {})) {
+      if (!memberMap.has(pId)) continue;
+      const share = Math.round(Number(rawShare || 0));
+      if (share !== 0) {
+        memberDeltas.set(pId, (memberDeltas.get(pId) || 0) - share);
+      }
+    }
+    if (memberDeltas.size === 0) continue;
 
-    safeHistory.forEach((s, idx) => {
-      const isFromMe = s?.fromParticipantId === selectedParticipantId;
-      const isToMe = s?.toParticipantId === selectedParticipantId;
-      if (!isFromMe && !isToMe) return;
-
-      const amt = Math.round(Number(s?.amountMinor || 0));
-      const deltaMinor = isFromMe ? amt : -amt;
-      const d = parseExpenseDateObj(s?.date || s?.createdAt);
-      const ts = d ? d.getTime() : Date.now() + idx;
-      const dateLabel = d
-        ? d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })
-        : "";
-      const counterparty = isFromMe
-        ? s?.toName || memberMap.get(s?.toParticipantId)?.name || "Member"
-        : s?.fromName || memberMap.get(s?.fromParticipantId)?.name || "Member";
-
-      events.push({
-        ts,
-        order: 1,
-        seq: idx,
-        title: `Settlement · ${counterparty}`,
-        dateLabel,
-        deltaMinor,
-        kind: "settlement"
-      });
+    allChronEvents.push({
+      id: exp?.id || `exp-${item.idx}`,
+      ts: item.ts,
+      order: 0,
+      createdAtMs: item.createdAtMs ?? item.idx,
+      seq: item.idx,
+      title: exp?.title || "Expense",
+      dateLabel: item.dateLabel || "Bill",
+      kind: "expense",
+      memberDeltas
     });
+  }
 
-    events.sort((a, b) => {
-      if (a.ts !== b.ts) return a.ts - b.ts;
-      if (a.order !== b.order) return a.order - b.order;
-      return a.seq - b.seq;
+  safeHistory.forEach((s, idx) => {
+    const amt = Math.round(Number(s?.amountMinor || 0));
+    if (amt <= 0) return;
+    const memberDeltas = new Map();
+    if (s?.fromParticipantId && memberMap.has(s.fromParticipantId)) {
+      memberDeltas.set(s.fromParticipantId, amt);
+    }
+    if (s?.toParticipantId && memberMap.has(s.toParticipantId)) {
+      memberDeltas.set(s.toParticipantId, -amt);
+    }
+    if (memberDeltas.size === 0) return;
+
+    const d = parseExpenseDateObj(s?.date || s?.createdAt);
+    const ts = d ? d.getTime() : Date.now() + idx;
+    const createdAtObj = parseExpenseDateObj(s?.createdAt || s?.date);
+    const dateLabel = d
+      ? d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })
+      : "Settled";
+    const fromName = s?.fromName || memberMap.get(s?.fromParticipantId)?.name || "Member";
+    const toName = s?.toName || memberMap.get(s?.toParticipantId)?.name || "Member";
+
+    allChronEvents.push({
+      id: s?.id || `settle-${idx}`,
+      ts,
+      order: 1,
+      createdAtMs: createdAtObj ? createdAtObj.getTime() : ts,
+      seq: idx,
+      title: `${fromName} settled -> ${toName}`,
+      fromParticipantId: s?.fromParticipantId || "",
+      toParticipantId: s?.toParticipantId || "",
+      fromName,
+      toName,
+      dateLabel,
+      kind: "settlement",
+      memberDeltas
     });
+  });
 
-    if (events.length >= 2) {
+  allChronEvents.sort((a, b) => {
+    if (a.ts !== b.ts) return a.ts - b.ts;
+    if (a.order !== b.order) return a.order - b.order;
+    if (a.createdAtMs !== b.createdAtMs) return a.createdAtMs - b.createdAtMs;
+    return a.seq - b.seq;
+  });
+
+  let justYouPoints = [];
+  let justYouNetMinor = 0;
+
+  if (selectedParticipantId && memberMap.has(selectedParticipantId)) {
+    const userEvents = allChronEvents.filter((ev) => ev.memberDeltas.has(selectedParticipantId));
+    if (userEvents.length >= 2) {
       let runningNetMinor = 0;
-      const firstTs = events[0].ts;
-      const series = [
+      const firstTs = userEvents[0].ts;
+      justYouPoints = [
         {
           date: new Date(firstTs - 60000),
           label: "Start",
           title: "Opening balance",
           deltaMinor: 0,
           netMinor: 0,
-          net: 0
+          net: 0,
+          kind: "start"
         }
       ];
 
       let lastTs = firstTs - 60000;
-      for (const ev of events) {
-        runningNetMinor += ev.deltaMinor;
+      for (const ev of userEvents) {
+        const deltaMinor = ev.memberDeltas.get(selectedParticipantId) || 0;
+        runningNetMinor += deltaMinor;
         const pointTs = ev.ts <= lastTs ? lastTs + 60000 : ev.ts;
         lastTs = pointTs;
-        series.push({
+        let title = ev.title;
+        if (ev.kind === "settlement") {
+          const isFromMe = ev.fromParticipantId === selectedParticipantId;
+          title = `Settlement · ${isFromMe ? ev.toName : ev.fromName}`;
+        }
+        justYouPoints.push({
           date: new Date(pointTs),
           label: ev.dateLabel || "Event",
-          title: ev.title,
-          deltaMinor: ev.deltaMinor,
+          title,
+          deltaMinor,
           netMinor: runningNetMinor,
-          net: runningNetMinor / 100
+          net: runningNetMinor / 100,
+          kind: ev.kind
         });
       }
-
-      runningBalance = {
-        show: true,
-        currentNetMinor: runningNetMinor,
-        series
-      };
+      justYouNetMinor = runningNetMinor;
     }
   }
+
+  let everyoneRunning = null;
+  if (allChronEvents.length >= 2 && participantBreakdown.length > 0) {
+    const runningMap = new Map(participantBreakdown.map((m) => [m.id, 0]));
+    const peakAbsMap = new Map(participantBreakdown.map((m) => [m.id, 0]));
+    const seriesByMember = new Map(participantBreakdown.map((m) => [m.id, [0]]));
+
+    const timelineSteps = [
+      {
+        id: "start",
+        label: "Start",
+        title: "Opening balance",
+        kind: "start"
+      }
+    ];
+
+    for (const ev of allChronEvents) {
+      timelineSteps.push({
+        id: ev.id,
+        label: ev.dateLabel || "Event",
+        title: ev.title,
+        kind: ev.kind
+      });
+      for (const m of participantBreakdown) {
+        const delta = ev.memberDeltas.get(m.id) || 0;
+        const nextVal = (runningMap.get(m.id) || 0) + delta;
+        runningMap.set(m.id, nextVal);
+        const absVal = Math.abs(nextVal);
+        if (absVal > (peakAbsMap.get(m.id) || 0)) {
+          peakAbsMap.set(m.id, absVal);
+        }
+        seriesByMember.get(m.id).push(nextVal);
+      }
+    }
+
+    const sortedMembersForRunning = [...participantBreakdown].sort((a, b) => {
+      const peakDiff = (peakAbsMap.get(b.id) || 0) - (peakAbsMap.get(a.id) || 0);
+      if (peakDiff !== 0) return peakDiff;
+      const finalDiff =
+        Math.abs(runningMap.get(b.id) || 0) - Math.abs(runningMap.get(a.id) || 0);
+      if (finalDiff !== 0) return finalDiff;
+      return (a.name || "").localeCompare(b.name || "", undefined, {
+        sensitivity: "base",
+        numeric: true
+      });
+    });
+
+    let selectedMembers = sortedMembersForRunning;
+    if (sortedMembersForRunning.length > 6) {
+      selectedMembers = sortedMembersForRunning.slice(0, 6);
+      if (
+        selectedParticipantId &&
+        memberMap.has(selectedParticipantId) &&
+        !selectedMembers.some((m) => m.id === selectedParticipantId)
+      ) {
+        const activeBreakdown = sortedMembersForRunning.find(
+          (m) => m.id === selectedParticipantId
+        );
+        if (activeBreakdown) {
+          selectedMembers = [...selectedMembers.slice(0, 5), activeBreakdown];
+        }
+      }
+    }
+
+    everyoneRunning = {
+      events: timelineSteps,
+      totalMemberCount: participantBreakdown.length,
+      isCapped: participantBreakdown.length > 6,
+      members: selectedMembers.map((m) => {
+        const isCurrentUser = Boolean(selectedParticipantId && m.id === selectedParticipantId);
+        const colorIndex = personColorIndexMap.get(m.id) ?? -1;
+        const valuesMinor = seriesByMember.get(m.id) || [];
+        return {
+          id: m.id,
+          name: m.name,
+          displayName: isCurrentUser ? `${m.name} (You)` : m.name,
+          isCurrentUser,
+          colorIndex,
+          colorVar:
+            colorIndex >= 0
+              ? PERSON_COLOR_VARS[colorIndex % PERSON_COLOR_VARS.length]
+              : "var(--chart-neutral)",
+          valuesMinor,
+          values: valuesMinor.map((v) => v / 100),
+          finalNetMinor: runningMap.get(m.id) || 0
+        };
+      })
+    };
+  }
+
+  const hasJustYouRunning = justYouPoints.length >= 2;
+  const hasEveryoneRunning = Boolean(everyoneRunning && everyoneRunning.events.length >= 3);
+  const runningBalance = {
+    show: allChronEvents.length >= 2 && (hasJustYouRunning || hasEveryoneRunning),
+    hasJustYou: hasJustYouRunning,
+    currentNetMinor: justYouNetMinor,
+    series: justYouPoints,
+    justYou: hasJustYouRunning
+      ? {
+          currentNetMinor: justYouNetMinor,
+          points: justYouPoints
+        }
+      : null,
+    everyone: hasEveryoneRunning ? everyoneRunning : null
+  };
 
   // Top Payers Ring Data (Ring Chart — top 4 payers with Paid > 0)
   const payerRings = participantBreakdown
@@ -933,6 +1106,77 @@ export function computeSummaryStats({
     totalMinor: runningTotalMinor,
     daySpan
   };
+
+  // Group 4A: Spend Over Time (>= 2 distinct dates)
+  const spendOverTime =
+    sortedDays.length >= 2
+      ? {
+          show: true,
+          daySpan,
+          peakDateKey: peakDay?.dateKey || "",
+          totalMinor: runningTotalMinor,
+          days: daysWithPeak.map((day) => ({
+            dateKey: day.dateKey,
+            label: day.label,
+            dailyMinor: day.dailyMinor,
+            cumulativeMinor: day.cumulativeMinor,
+            dailyAmount: day.dailyDisplay,
+            cumulativeAmount: day.cumulativeDisplay,
+            billCount: day.billCount,
+            topBillTitle: day.topBillTitle || "",
+            topBillMinor: day.topBillMinor > 0 ? day.topBillMinor : 0,
+            isPeak: day.isPeak
+          }))
+        }
+      : null;
+
+  // Group 4C: Calendar Heatmap (strictly gated to trips spanning >= 14 days)
+  let calendarHeatmap = null;
+  if (sortedDays.length >= 2 && daySpan >= 14) {
+    const dayByKey = new Map(sortedDays.map((d) => [d.dateKey, d]));
+    const firstDayDate = new Date(sortedDays[0].localMidTs);
+    const lastDayDate = new Date(sortedDays[sortedDays.length - 1].localMidTs);
+    const entries = [];
+    let maxDailyMinor = 0;
+
+    const cursor = new Date(
+      firstDayDate.getFullYear(),
+      firstDayDate.getMonth(),
+      firstDayDate.getDate()
+    );
+    const endTs = lastDayDate.getTime();
+    while (cursor.getTime() <= endTs) {
+      const y = cursor.getFullYear();
+      const m = String(cursor.getMonth() + 1).padStart(2, "0");
+      const dayNum = String(cursor.getDate()).padStart(2, "0");
+      const key = `${y}-${m}-${dayNum}`;
+      const match = dayByKey.get(key);
+      const dailyMinor = match ? match.dailyMinor : 0;
+      const billCount = match ? match.billCount : 0;
+      if (dailyMinor > maxDailyMinor) maxDailyMinor = dailyMinor;
+      entries.push({
+        dateKey: key,
+        label:
+          match?.label ||
+          cursor.toLocaleDateString("en-IN", { day: "numeric", month: "short" }),
+        dailyMinor,
+        dailyAmount: dailyMinor / 100,
+        billCount,
+        topBillTitle: match?.topBillTitle || ""
+      });
+      cursor.setDate(cursor.getDate() + 1);
+    }
+
+    calendarHeatmap = {
+      show: true,
+      spanDays: daySpan,
+      minDate: sortedDays[0].dateKey,
+      maxDate: sortedDays[sortedDays.length - 1].dateKey,
+      maxDailyMinor,
+      maxDailyAmount: maxDailyMinor / 100,
+      entries
+    };
+  }
 
   // Trip Highlights & Superlatives (auto-hide Peak Day if <2 dates, Budget King if equal within tolerance)
   let banker = null;
@@ -1137,6 +1381,8 @@ export function computeSummaryStats({
     categoryTreemap,
     topExpenses,
     runningBalance,
+    spendOverTime,
+    calendarHeatmap,
     payerRings,
     participantBreakdown,
     paidVsConsumed,

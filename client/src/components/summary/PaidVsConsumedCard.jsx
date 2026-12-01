@@ -84,22 +84,41 @@ export function PaidVsConsumedCard({ paidVsConsumed = [], currency = "INR" }) {
               ? tokens.tooltipPositive
               : tokens.tooltipNegative;
             const gapText = isNeutral
-              ? "Even"
+              ? money(0, currency)
               : `${isSurplus ? "+" : "-"}${absGap}`;
 
-            return [
+            const lines = [
               `<div style="font-weight:600;margin-bottom:4px">${escapeHtml(row.displayName)}</div>`,
               `<div style="display:flex;justify-content:space-between;gap:14px"><span>Paid</span><span style="font-weight:600">${money(row.paidMinor, currency)}</span></div>`,
               `<div style="display:flex;justify-content:space-between;gap:14px"><span>Share</span><span style="font-weight:600">${money(row.consumedMinor, currency)}</span></div>`,
-              `<div style="display:flex;justify-content:space-between;gap:14px;margin-top:3px;padding-top:3px;border-top:1px solid ${tokens.tooltipBorder}"><span>Net</span><span style="font-weight:600;color:${gapColor}">${gapText}</span></div>`
-            ].join("");
+              `<div style="display:flex;justify-content:space-between;gap:14px;margin-top:3px;padding-top:3px;border-top:1px solid ${tokens.tooltipBorder}"><span>Before settlements</span><span style="font-weight:600;color:${gapColor}">${gapText}</span></div>`
+            ];
+
+            if (row.settledDeltaMinor && Math.abs(row.settledDeltaMinor) > 0) {
+              const afterMinor = row.afterSettlementsMinor;
+              const isAfterEven = Math.abs(afterMinor) <= 5;
+              const isAfterSurplus = afterMinor > 5;
+              const afterColor = isAfterEven
+                ? tokens.tooltipText
+                : isAfterSurplus
+                ? tokens.tooltipPositive
+                : tokens.tooltipNegative;
+              const afterText = isAfterEven
+                ? "Settled"
+                : `${isAfterSurplus ? "+" : "-"}${money(Math.abs(afterMinor), currency)}`;
+              lines.push(
+                `<div style="display:flex;justify-content:space-between;gap:14px;margin-top:2px"><span style="opacity:0.85">After settlements</span><span style="font-weight:600;color:${afterColor}">${afterText}</span></div>`
+              );
+            }
+
+            return lines.join("");
           }
         },
         xAxis: {
           type: "value",
           min: 0,
           max: maxVal > 0 ? undefined : 100,
-          splitNumber: 4,
+          splitNumber: 3,
           axisLine: { show: false },
           axisTick: { show: false },
           splitLine: {
