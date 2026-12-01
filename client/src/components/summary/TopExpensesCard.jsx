@@ -2,19 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { EChart } from "@/components/summary/EChart";
 import { SummaryChartCard } from "@/components/summary/SummaryChartCard";
 import { getSliceColorByIndex } from "@/lib/echartsTheme";
-import { getCurrencySymbol, money } from "@/utils/format";
-
-function formatCompactCurrency(amount, symbol) {
-  const num = Number(amount || 0);
-  if (num === 0) return `${symbol}0`;
-  const spacing = symbol.length > 1 ? " " : "";
-  if (num >= 1000) {
-    const k = num / 1000;
-    const formatted = Number.isInteger(k) ? String(k) : k.toFixed(1).replace(/\.0$/, "");
-    return `${symbol}${spacing}${formatted}k`;
-  }
-  return `${symbol}${spacing}${Math.round(num)}`;
-}
+import { compactMoney, money } from "@/utils/format";
 
 function escapeHtml(text) {
   return String(text || "")
@@ -27,7 +15,6 @@ function escapeHtml(text) {
 export function TopExpensesCard({ topExpenses, currency = "INR" }) {
   const items = topExpenses?.items || [];
   const totalBills = topExpenses?.totalBills || items.length;
-  const symbol = useMemo(() => getCurrencySymbol(currency), [currency]);
 
   const [isCompact, setIsCompact] = useState(() =>
     typeof window !== "undefined" ? window.matchMedia("(max-width: 440px)").matches : false
@@ -43,7 +30,7 @@ export function TopExpensesCard({ topExpenses, currency = "INR" }) {
   }, []);
 
   const chartHeight = useMemo(
-    () => Math.max(126, items.length * 48 + 14),
+    () => Math.max(128, items.length * 48 + 14),
     [items.length]
   );
 
@@ -81,7 +68,7 @@ export function TopExpensesCard({ topExpenses, currency = "INR" }) {
             return [
               `<div style="font-weight:600;margin-bottom:3px;max-width:220px;white-space:normal">${escapeHtml(item.title)}</div>`,
               `<div><span style="font-weight:600">${money(item.amountMinor, currency)}</span> · ${item.pctOfTotal}% of trip</div>`,
-              `<div style="display:flex;align-items:center;gap:6px;margin-top:3px"><span style="display:inline-block;width:7px;height:7px;border-radius:999px;background:${dotColor}"></span><span>${escapeHtml(item.categoryFullLabel)}</span></div>`,
+              `<div style="display:flex;align-items:center;gap:6px;margin-top:3px"><span style="display:inline-block;width:7px;height:7px;border-radius:999px;background:${dotColor}"></span><span>${escapeHtml(item.categoryName)}</span></div>`,
               `<div style="opacity:0.8">Paid by ${escapeHtml(item.payerName)}${payerSuffix}${
                 item.dateLabel ? ` · ${escapeHtml(item.dateLabel)}` : ""
               }</div>`
@@ -124,7 +111,7 @@ export function TopExpensesCard({ topExpenses, currency = "INR" }) {
             },
             data: items.map((item) => ({
               value: maxVal,
-              amountLabel: formatCompactCurrency(item.amount, symbol)
+              amountLabel: compactMoney(item.amountMinor, currency)
             }))
           },
           {
@@ -143,15 +130,29 @@ export function TopExpensesCard({ topExpenses, currency = "INR" }) {
               position: [0, -6],
               align: "left",
               verticalAlign: "bottom",
-              color: tokens.axisText,
-              fontFamily: tokens.fontFamily,
-              fontSize: 12,
-              fontWeight: 500,
               width: isCompact ? 205 : 350,
               overflow: "truncate",
               ellipsis: "…",
               textBorderWidth: 0,
-              formatter: "{b}"
+              formatter: (p) => {
+                const item = items[p.dataIndex];
+                if (!item) return "";
+                return `{title|${item.title}}{cat| · ${item.categoryName}}`;
+              },
+              rich: {
+                title: {
+                  color: tokens.axisText,
+                  fontFamily: tokens.fontFamily,
+                  fontSize: 12,
+                  fontWeight: 500
+                },
+                cat: {
+                  color: tokens.neutral,
+                  fontFamily: tokens.fontFamily,
+                  fontSize: 11,
+                  fontWeight: 500
+                }
+              }
             },
             data: items.map((item) => {
               const barColor = getSliceColorByIndex(item.categoryColorIndex, tokens);
@@ -174,7 +175,7 @@ export function TopExpensesCard({ topExpenses, currency = "INR" }) {
         ]
       };
     },
-    [items, currency, symbol, isCompact]
+    [items, currency, isCompact]
   );
 
   const subtitle =

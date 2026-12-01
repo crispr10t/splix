@@ -233,6 +233,18 @@ export function EditPage() {
     const b = balances.find((item) => item.participantId === selectedParticipantId);
     return b ? b.netMinor : 0;
   }, [balances, selectedParticipantId]);
+  const userSettledMinor = useMemo(() => {
+    if (!selectedParticipantId) return 0;
+    return (snapshot?.settlementHistory || []).reduce((sum, s) => {
+      if (
+        s?.fromParticipantId === selectedParticipantId ||
+        s?.toParticipantId === selectedParticipantId
+      ) {
+        return sum + Math.round(Number(s?.amountMinor || 0));
+      }
+      return sum;
+    }, 0);
+  }, [snapshot?.settlementHistory, selectedParticipantId]);
 
   async function unlock(pin) {
     setUnlocking(true);
@@ -1156,6 +1168,11 @@ export function EditPage() {
               >
                 {money(Math.abs(userNetBalance), snapshot.group.currency)}
               </motion.p>
+              {userSettledMinor > 0 && (
+                <p className="mt-0.5 text-[11px] font-medium text-ink-500 tabular-nums font-sans">
+                  After {money(userSettledMinor, snapshot.group.currency)} settled
+                </p>
+              )}
             </div>
           </div>
 

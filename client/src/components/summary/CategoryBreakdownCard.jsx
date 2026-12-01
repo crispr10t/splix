@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { EChart } from "@/components/summary/EChart";
 import { SummaryChartCard } from "@/components/summary/SummaryChartCard";
 import { getSliceColorByIndex, withColorAlpha } from "@/lib/echartsTheme";
-import { money } from "@/utils/format";
+import { compactMoney, money } from "@/utils/format";
 
 function escapeHtml(text) {
   return String(text || "")
@@ -52,6 +52,7 @@ export function CategoryBreakdownCard({
             const t = arr.length > 1 ? idx / (arr.length - 1) : 0;
             const tileColor = withColorAlpha(baseColor, Number((1 - t * 0.24).toFixed(2)));
             const isSmallBillTile = bill.pctOfCategory < 11;
+            const compactAmt = compactMoney(bill.amountMinor, currency);
 
             return {
               id: bill.id,
@@ -76,7 +77,7 @@ export function CategoryBreakdownCard({
                     fontSize: 11,
                     fontWeight: 600,
                     overflow: "truncate",
-                    formatter: () => money(bill.amountMinor, currency)
+                    formatter: () => compactAmt
                   }
                 : {
                     show: true,
@@ -84,8 +85,7 @@ export function CategoryBreakdownCard({
                     padding: [6, 8],
                     overflow: "truncate",
                     ellipsis: "…",
-                    formatter: () =>
-                      `{name|${bill.title}}\n{meta|${money(bill.amountMinor, currency)}}`,
+                    formatter: () => `{name|${bill.title}}\n{meta|${compactAmt}}`,
                     rich: {
                       name: {
                         fontSize: 12,
@@ -120,11 +120,75 @@ export function CategoryBreakdownCard({
         : categories.map((cat) => {
             const tileColor = getSliceColorByIndex(cat.colorIndex, tokens);
             const isDrillable = !cat.isSingleBill && cat.billCount > 1;
+            const compactAmt = compactMoney(cat.amountMinor, currency);
+
+            const tileLabel =
+              cat.pct >= 12
+                ? {
+                    show: true,
+                    position: "insideTopLeft",
+                    padding: [6, 8],
+                    overflow: "truncate",
+                    ellipsis: "…",
+                    formatter: () => `{name|${cat.name}}\n{meta|${compactAmt} · ${cat.pct}%}`,
+                    rich: {
+                      name: {
+                        fontSize: 12,
+                        fontWeight: 600,
+                        color: tokens.tooltipText,
+                        lineHeight: 16,
+                        fontFamily: tokens.fontFamily
+                      },
+                      meta: {
+                        fontSize: 11,
+                        fontWeight: 500,
+                        color: tokens.tooltipText,
+                        lineHeight: 15,
+                        fontFamily: tokens.fontFamily
+                      }
+                    }
+                  }
+                : cat.pct >= 5
+                ? {
+                    show: true,
+                    position: "inside",
+                    padding: [2, 4],
+                    overflow: "truncate",
+                    ellipsis: "…",
+                    formatter: () => `{name|${cat.name}}\n{meta|${cat.pct}%}`,
+                    rich: {
+                      name: {
+                        fontSize: 11,
+                        fontWeight: 600,
+                        color: tokens.tooltipText,
+                        lineHeight: 14,
+                        fontFamily: tokens.fontFamily
+                      },
+                      meta: {
+                        fontSize: 10,
+                        fontWeight: 500,
+                        color: tokens.tooltipText,
+                        lineHeight: 13,
+                        fontFamily: tokens.fontFamily
+                      }
+                    }
+                  }
+                : {
+                    show: true,
+                    position: "inside",
+                    padding: [2, 3],
+                    color: tokens.tooltipText,
+                    fontFamily: tokens.fontFamily,
+                    fontSize: 10.5,
+                    fontWeight: 600,
+                    overflow: "truncate",
+                    formatter: () => `${cat.pct}%`
+                  };
+
             return {
               id: cat.id,
               categoryId: cat.id,
               name: cat.name,
-              fullLabel: cat.fullLabel,
               value: cat.value,
               amountMinor: cat.amountMinor,
               pct: cat.pct,
@@ -133,6 +197,7 @@ export function CategoryBreakdownCard({
               singleExpense: cat.singleExpense,
               isLeaf: false,
               cursor: isDrillable ? "pointer" : "default",
+              label: tileLabel,
               itemStyle: {
                 color: tileColor,
                 borderRadius: 6
@@ -174,7 +239,7 @@ export function CategoryBreakdownCard({
             if (d.isSingleBill && d.singleExpense) {
               const payerSuffix = d.singleExpense.isCurrentUserPayer ? " (You)" : "";
               return [
-                `<div style="font-weight:600;margin-bottom:2px">${escapeHtml(d.fullLabel)}</div>`,
+                `<div style="font-weight:600;margin-bottom:2px">${escapeHtml(d.name)}</div>`,
                 `<div><span style="font-weight:600">${money(d.amountMinor, currency)}</span> (${d.pct}%) · 1 bill</div>`,
                 `<div style="opacity:0.85;max-width:220px;white-space:normal">${escapeHtml(
                   d.singleExpense.title
@@ -185,7 +250,7 @@ export function CategoryBreakdownCard({
             }
 
             return [
-              `<div style="font-weight:600;margin-bottom:2px">${escapeHtml(d.fullLabel)}</div>`,
+              `<div style="font-weight:600;margin-bottom:2px">${escapeHtml(d.name)}</div>`,
               `<div><span style="font-weight:600">${money(d.amountMinor, currency)}</span> (${d.pct}%) · ${d.billCount} ${billLabel}</div>`,
               `<div style="opacity:0.75">Click to view bills</div>`
             ].join("");
@@ -195,15 +260,13 @@ export function CategoryBreakdownCard({
           {
             id: "category-breakdown-treemap",
             type: "treemap",
-            width: "100%",
-            height: "100%",
-            left: 0,
-            right: 0,
-            top: 2,
-            bottom: 2,
+            left: 6,
+            right: 6,
+            top: 4,
+            bottom: 4,
             roam: false,
             nodeClick: false,
-            visibleMin: 360,
+            visibleMin: 280,
             breadcrumb: { show: false },
             upperLabel: { show: false },
             visualDimension: undefined,
@@ -212,34 +275,6 @@ export function CategoryBreakdownCard({
               gapWidth: 4,
               borderColor: tokens.surface,
               borderWidth: 0
-            },
-            label: {
-              show: true,
-              position: "insideTopLeft",
-              padding: [6, 8],
-              overflow: "truncate",
-              ellipsis: "…",
-              formatter: (param) => {
-                const d = param?.data;
-                if (!d) return "";
-                return `{name|${d.name}}\n{meta|${d.pct}%}`;
-              },
-              rich: {
-                name: {
-                  fontSize: 12,
-                  fontWeight: 600,
-                  color: tokens.tooltipText,
-                  lineHeight: 16,
-                  fontFamily: tokens.fontFamily
-                },
-                meta: {
-                  fontSize: 11,
-                  fontWeight: 500,
-                  color: tokens.tooltipText,
-                  lineHeight: 15,
-                  fontFamily: tokens.fontFamily
-                }
-              }
             },
             data: nodes
           }
@@ -250,7 +285,7 @@ export function CategoryBreakdownCard({
   );
 
   const subtitle = activeCategory
-    ? `${activeCategory.fullLabel} · ${activeCategory.billCount} ${
+    ? `${activeCategory.name} · ${activeCategory.billCount} ${
         activeCategory.billCount === 1 ? "bill" : "bills"
       }`
     : `${categories.length} ${

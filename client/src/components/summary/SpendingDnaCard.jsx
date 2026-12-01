@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { EChart } from "@/components/summary/EChart";
 import { SummaryChartCard } from "@/components/summary/SummaryChartCard";
-import { withColorAlpha } from "@/lib/echartsTheme";
-import { money } from "@/utils/format";
+import { compactMoney, money } from "@/utils/format";
 
 function escapeHtml(text) {
   return String(text || "")
@@ -12,134 +11,196 @@ function escapeHtml(text) {
     .replace(/"/g, "&quot;");
 }
 
+function formatSignedDeltaLabel(deltaMinor, currency) {
+  const absMinor = Math.abs(Math.round(Number(deltaMinor || 0)));
+  if (absMinor <= 50) return compactMoney(0, currency);
+  const sign = deltaMinor > 0 ? "+" : "-";
+  if (absMinor >= 1000000) {
+    return `${sign}${compactMoney(absMinor, currency)}`;
+  }
+  const roundedWholeMinor = Math.round(absMinor / 100) * 100;
+  return `${sign}${money(roundedWholeMinor, currency)}`;
+}
+
 export function SpendingDnaCard({ spendingDna, currency = "INR" }) {
-  const { show = false, compareName = "You", axisMax = 100, axes = [] } =
-    spendingDna || {};
+  const { show = false, compareName = "You", axes = [] } = spendingDna || {};
 
-  const [isCompact, setIsCompact] = useState(() =>
-    typeof window !== "undefined" ? window.matchMedia("(max-width: 440px)").matches : false
+  const chartHeight = useMemo(
+    () => Math.max(168, axes.length * 40 + 28),
+    [axes.length]
   );
-
-  useEffect(() => {
-    if (typeof window === "undefined") return undefined;
-    const mq = window.matchMedia("(max-width: 440px)");
-    const onChange = (event) => setIsCompact(event.matches);
-    setIsCompact(mq.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
 
   const option = useMemo(
     () => (theme) => {
       const { tokens } = theme;
+      const minVal = Math.min(0, ...axes.map((a) => a.delta));
+      const maxVal = Math.max(0, ...axes.map((a) => a.delta));
+      const totalSpan = Math.max(100, maxVal - minVal);
+
+      const axisMin =
+        minVal < 0 ? Math.min(minVal * 1.48, minVal - totalSpan * 0.36) : 0;
+      const axisMax =
+        maxVal > 0
+          ? Math.max(maxVal * 1.38, maxVal + totalSpan * 0.28)
+          : Math.max(100, Math.abs(minVal) * 0.18);
 
       return {
         animationDuration: 380,
         animationDurationUpdate: 380,
+        grid: {
+          top: 8,
+          right: 14,
+          bottom: 8,
+          left: 6,
+          containLabel: true
+        },
         tooltip: {
-          trigger: "item",
-          formatter: () => {
-            const rows = axes
-              .map(
-                (a) =>
-                  `<div style="display:flex;justify-content:space-between;gap:14px;margin-top:2px">` +
-                  `<span style="opacity:0.85">${escapeHtml(a.shortLabel)}</span>` +
-                  `<span><span style="font-weight:600;color:${tokens.tooltipPositive}">${money(
-                    a.personalMinor,
-                    currency
-                  )}</span> <span style="opacity:0.65">/ ${money(
-                    a.groupAvgMinor,
-                    currency
-                  )}</span></span>` +
-                  `</div>`
-              )
-              .join("");
+          trigger: "axis",
+          axisPointer: {
+            type: "shadow",
+            z: 0,
+            shadowStyle: {
+              color: tokens.valueText,
+              opacity: 0.045
+            }
+          },
+          formatter: (params) => {
+            const first = Array.isArray(params) ? params[0] : params;
+            const byAxisValue = axes.findIndex(
+              (a) => a.shortLabel === first?.axisValue
+            );
+            const item = axes[byAxisValue >= 0 ? byAxisValue : first?.dataIndex];
+            if (!item) return "";
+
+            const absDiff = money(Math.abs(item.deltaMinor), currency);
+            const isNeutral = Math.abs(item.deltaMinor) <= 50;
+            const isAbove = item.deltaMinor > 50;
+            const diffColor = isNeutral
+              ? tokens.tooltipText
+              : isAbove
+              ? tokens.chart2
+              : tokens.tooltipPositive;
+            const diffText = isNeutral
+              ? money(0, currency)
+              : `${isAbove ? "+" : "-"}${absDiff}`;
 
             return [
-              `<div style="font-weight:600;margin-bottom:4px">${escapeHtml(
+              `<div style="font-weight:600;margin-bottom:4px">${escapeHtml(item.shortLabel)}</div>`,
+              `<div style="display:flex;justify-content:space-between;gap:14px"><span>${escapeHtml(
                 compareName
-              )} vs. Group Avg</div>`,
-              rows
+              )}</span><span style="font-weight:600">${money(
+                item.personalMinor,
+                currency
+              )}</span></div>`,
+              `<div style="display:flex;justify-content:space-between;gap:14px"><span>Group Avg</span><span style="font-weight:600">${money(
+                item.groupAvgMinor,
+                currency
+              )}</span></div>`,
+              `<div style="display:flex;justify-content:space-between;gap:14px;margin-top:3px;padding-top:3px;border-top:1px solid ${tokens.tooltipBorder}"><span>Diff</span><span style="font-weight:600;color:${diffColor}">${diffText}</span></div>`
             ].join("");
           }
         },
-        radar: {
-          shape: "circle",
-          center: ["50%", "52%"],
-          radius: isCompact ? "49%" : "66%",
+        xAxis: {
+          type: "value",
+          min: axisMin,
+          max: axisMax,
           splitNumber: 4,
-          axisName: {
-            color: tokens.axisText,
-            fontFamily: tokens.fontFamily,
-            fontSize: isCompact ? 10 : 11,
-            fontWeight: 500
-          },
-          axisNameGap: isCompact ? 8 : 10,
+          axisLine: { show: false },
+          axisTick: { show: false },
           splitLine: {
             lineStyle: {
               color: tokens.grid,
-              width: 1
+              width: 1,
+              type: "dashed"
             }
           },
-          splitArea: { show: false },
+          axisLabel: {
+            color: tokens.axisText,
+            fontFamily: tokens.fontFamily,
+            fontSize: 10.5,
+            rotate: 0,
+            hideOverlap: true,
+            formatter: (val) =>
+              Math.abs(val) < 0.01
+                ? compactMoney(0, currency)
+                : compactMoney(Math.round(val * 100), currency)
+          }
+        },
+        yAxis: {
+          type: "category",
+          inverse: true,
+          data: axes.map((a) => a.shortLabel),
           axisLine: {
+            show: true,
+            onZero: true,
             lineStyle: {
               color: tokens.grid,
-              width: 1
+              width: 1.5
             }
           },
-          indicator: axes.map((a) => ({
-            name: a.shortLabel,
-            max: axisMax
-          }))
+          axisTick: { show: false },
+          axisLabel: {
+            color: tokens.axisText,
+            fontFamily: tokens.fontFamily,
+            fontSize: 11,
+            fontWeight: 500,
+            margin: 10,
+            width: 84,
+            overflow: "truncate"
+          }
         },
         series: [
           {
-            id: "spending-dna-radar",
-            type: "radar",
-            emphasis: {
-              focus: "none"
-            },
-            data: [
-              {
-                name: "Group Avg",
-                value: axes.map((a) => a.groupAvg),
-                symbol: "circle",
-                symbolSize: 3,
-                lineStyle: {
-                  color: tokens.neutral,
-                  width: 1.75,
-                  type: "dashed"
-                },
+            id: "category-delta-bars",
+            name: "Delta",
+            type: "bar",
+            z: 3,
+            barWidth: 12,
+            data: axes.map((a) => {
+              const isAbove = a.deltaMinor > 50;
+              const isBelow = a.deltaMinor < -50;
+              const barColor = isAbove
+                ? tokens.chart2
+                : isBelow
+                ? tokens.chart1
+                : tokens.neutral;
+              const radius = isAbove
+                ? [0, 5, 5, 0]
+                : isBelow
+                ? [5, 0, 0, 5]
+                : 3;
+
+              return {
+                value: Math.abs(a.deltaMinor) <= 50 ? 0 : a.delta,
                 itemStyle: {
-                  color: tokens.neutral
+                  color: barColor,
+                  borderRadius: radius
                 },
-                areaStyle: {
-                  color: withColorAlpha(tokens.neutral, 0.12)
+                emphasis: {
+                  focus: "none",
+                  itemStyle: {
+                    color: barColor,
+                    opacity: 1
+                  }
+                },
+                label: {
+                  show: true,
+                  position: isBelow ? "left" : "right",
+                  distance: 6,
+                  color: tokens.axisText,
+                  fontFamily: tokens.fontFamily,
+                  fontSize: 11,
+                  fontWeight: 600,
+                  textBorderWidth: 0,
+                  formatter: () => formatSignedDeltaLabel(a.deltaMinor, currency)
                 }
-              },
-              {
-                name: compareName,
-                value: axes.map((a) => a.yourShare),
-                symbol: "circle",
-                symbolSize: 5,
-                lineStyle: {
-                  color: tokens.chart1,
-                  width: 2.25
-                },
-                itemStyle: {
-                  color: tokens.chart1
-                },
-                areaStyle: {
-                  color: withColorAlpha(tokens.chart1, 0.22)
-                }
-              }
-            ]
+              };
+            })
           }
         ]
       };
     },
-    [axes, axisMax, compareName, currency, isCompact]
+    [axes, compareName, currency]
   );
 
   if (!show || axes.length < 3) return null;
@@ -149,18 +210,18 @@ export function SpendingDnaCard({ spendingDna, currency = "INR" }) {
       <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
         <span
           className="h-2.5 w-2.5 rounded-full shrink-0"
-          style={{ backgroundColor: "var(--chart-1)" }}
+          style={{ backgroundColor: "var(--chart-2)" }}
           aria-hidden="true"
         />
-        <span>{compareName}</span>
+        <span>Above avg</span>
       </span>
       <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
         <span
           className="h-2.5 w-2.5 rounded-full shrink-0"
-          style={{ backgroundColor: "var(--chart-neutral)" }}
+          style={{ backgroundColor: "var(--chart-1)" }}
           aria-hidden="true"
         />
-        <span>Group Avg</span>
+        <span>Below avg</span>
       </span>
     </div>
   );
@@ -168,14 +229,16 @@ export function SpendingDnaCard({ spendingDna, currency = "INR" }) {
   return (
     <SummaryChartCard
       title="Your Spend vs. Avg"
-      subtitle="Personal share by category"
+      subtitle="Your share minus group average"
       rightSlot={rightSlot}
     >
-      <EChart
-        option={option}
-        height={264}
-        ariaLabel="Radar chart comparing your category spending share against the group average"
-      />
+      <div className="flex flex-col justify-center h-full">
+        <EChart
+          option={option}
+          height={chartHeight}
+          ariaLabel="Horizontal diverging bar chart showing your category spend minus the group average"
+        />
+      </div>
     </SummaryChartCard>
   );
 }

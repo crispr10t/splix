@@ -131,7 +131,7 @@ export function SettlementProgressCard({ settlementProgress, currency }) {
   return (
     <SummaryChartCard
       title="Settlement Progress"
-      subtitle="Transfers cleared"
+      subtitle="Debt cleared"
       rightSlot={rightSlot}
     >
       <div className="flex flex-col items-center justify-between h-full">

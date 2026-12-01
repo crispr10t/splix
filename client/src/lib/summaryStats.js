@@ -8,6 +8,33 @@ const CHART_COLOR_VARS = [
   "var(--chart-5)"
 ];
 
+/**
+ * Largest-remainder (Hamilton) percentage rounding so integer slices always sum to 100%.
+ */
+export function allocateRoundedPercents(values = []) {
+  const safe = values.map((v) => Math.max(0, Number(v || 0)));
+  const total = safe.reduce((s, v) => s + v, 0);
+  if (total <= 0 || safe.length === 0) {
+    return safe.map(() => 0);
+  }
+  const exact = safe.map((v) => (v / total) * 100);
+  const floors = exact.map((p) => Math.floor(p));
+  let remainder = 100 - floors.reduce((s, p) => s + p, 0);
+  const order = exact
+    .map((p, idx) => ({ idx, frac: p - floors[idx], val: safe[idx] }))
+    .sort((a, b) => {
+      if (b.frac !== a.frac) return b.frac - a.frac;
+      if (b.val !== a.val) return b.val - a.val;
+      return a.idx - b.idx;
+    });
+
+  for (let i = 0; i < order.length && remainder > 0; i++) {
+    floors[order[i].idx] += 1;
+    remainder -= 1;
+  }
+  return floors;
+}
+
 function parseExpenseDateObj(raw) {
   if (!raw) return null;
   const d =
@@ -342,15 +369,16 @@ export function computeSummaryStats({
       });
     }
 
-    return combined.map((slice) => {
+    const amountPercents = allocateRoundedPercents(combined.map((s) => s.paidMinor));
+    const billsPercents = allocateRoundedPercents(combined.map((s) => s.billsPaid));
+
+    return combined.map((slice, idx) => {
       const colorVar =
         slice.colorIndex >= 0
           ? CHART_COLOR_VARS[slice.colorIndex % CHART_COLOR_VARS.length]
           : "var(--chart-neutral)";
-      const amountPercent =
-        totalSpendMinor > 0 ? Math.round((slice.paidMinor / totalSpendMinor) * 100) : 0;
-      const billsPercent =
-        expenseCount > 0 ? Math.round((slice.billsPaid / expenseCount) * 100) : 0;
+      const amountPercent = amountPercents[idx] ?? 0;
+      const billsPercent = billsPercents[idx] ?? 0;
 
       return {
         ...slice,
@@ -565,15 +593,16 @@ export function computeSummaryStats({
   };
 
   // Group 3A: Category Breakdown Treemap Hierarchy (guardrail >10 bills -> top 9 + Other)
+  const treemapCatPercents = allocateRoundedPercents(rawCategories.map((c) => c.amountMinor));
   const categoryTreemap = {
     totalSpendMinor,
-    categories: rawCategories.map((cat) => {
+    categories: rawCategories.map((cat, catIdx) => {
       const colorIndex = categoryColorIndexMap.get(cat.id) ?? -1;
       const colorVar =
         colorIndex >= 0
           ? CHART_COLOR_VARS[colorIndex % CHART_COLOR_VARS.length]
           : "var(--chart-neutral)";
-      const pct = totalSpendMinor > 0 ? Math.round((cat.amountMinor / totalSpendMinor) * 100) : 0;
+      const pct = treemapCatPercents[catIdx] ?? 0;
 
       const sortedExpenses = [...(categoryExpensesMap.get(cat.id) || [])].sort((a, b) => {
         if (b.amountMinor !== a.amountMinor) return b.amountMinor - a.amountMinor;
@@ -984,7 +1013,7 @@ export function computeSummaryStats({
     budgetKing
   };
 
-  // Trip Spending DNA (RadarChart — >= 3 distinct categories, 7th+ grouped into Other axis)
+  // Group 3C: Per-Category Delta (You - Group Avg, sorted desc by delta, >= 3 categories & >₹0.50 spread)
   const topConsumer =
     [...participantBreakdown].sort((a, b) => b.consumedMinor - a.consumedMinor)[0] || null;
   const dnaSubject = activeMember || (topConsumer ? memberMap.get(topConsumer.id) : null);
@@ -1018,87 +1047,69 @@ export function computeSummaryStats({
         personalMinor = dnaSubject.consumedByCat.get(cat.id) || 0;
       }
     }
+    const deltaMinor = personalMinor - groupAvgMinor;
     return {
       id: cat.id,
       label: cat.label,
       shortLabel: cat.shortLabel,
+      catAmountMinor: cat.amountMinor,
       groupAvgMinor,
       personalMinor,
+      deltaMinor,
       groupAvg: groupAvgMinor / 100,
-      yourShare: personalMinor / 100
+      yourShare: personalMinor / 100,
+      delta: deltaMinor / 100
     };
   });
 
-  const maxDnaMinor = Math.max(
-    1,
-    ...dnaRawAxes.flatMap((a) => [a.groupAvgMinor, a.personalMinor])
-  );
-  const rawDnaMaxDisplay = Math.max(
-    0,
-    ...dnaRawAxes.flatMap((a) => [a.groupAvg, a.yourShare])
-  );
-  let dnaAxisMax = 100;
-  if (rawDnaMaxDisplay > 0) {
-    const padded = rawDnaMaxDisplay * 1.08;
-    const magnitude = Math.pow(10, Math.floor(Math.log10(padded)));
-    const step = magnitude >= 100 ? magnitude / 5 : magnitude >= 10 ? magnitude / 2 : 1;
-    dnaAxisMax = Math.ceil(padded / step) * step;
-  }
+  const sortedDeltaAxes = [...dnaRawAxes].sort((a, b) => {
+    if (b.deltaMinor !== a.deltaMinor) return b.deltaMinor - a.deltaMinor;
+    if (b.catAmountMinor !== a.catAmountMinor) return b.catAmountMinor - a.catAmountMinor;
+    return (a.shortLabel || "").localeCompare(b.shortLabel || "", undefined, {
+      sensitivity: "base"
+    });
+  });
 
-  const dnaAxes = dnaRawAxes.map((a) => ({
-    ...a,
-    groupAvgScore: Math.round((a.groupAvgMinor / maxDnaMinor) * 100),
-    personalScore: Math.round((a.personalMinor / maxDnaMinor) * 100)
-  }));
+  const hasMeaningfulDelta = sortedDeltaAxes.some((a) => Math.abs(a.deltaMinor) > 50);
 
   const spendingDna = {
-    show: rawCategories.length >= 3,
+    show: rawCategories.length >= 3 && hasMeaningfulDelta,
     isPersonal: Boolean(activeMember),
     compareName: activeMember ? "You" : dnaSubject?.name || "Top Member",
-    axisMax: dnaAxisMax,
-    axes: dnaAxes
+    axes: sortedDeltaAxes
   };
 
-  // Expense Size Distribution & Split Style
+  // Expense Size Distribution & Split Style (Hamilton 100% rounded percentages)
   const billSizes = {
     buckets: billSizeBuckets
   };
+  const bracketTripPcts = allocateRoundedPercents(billSizeBuckets.map((b) => b.totalMinor));
+  const bracketBillPcts = allocateRoundedPercents(billSizeBuckets.map((b) => b.count));
+
   const expenseSizes = {
     totalBills: expenseCount,
-    brackets: billSizeBuckets.map((b) => ({
+    totalSpendMinor,
+    brackets: billSizeBuckets.map((b, idx) => ({
       id: b.id,
       count: b.count,
       totalMinor: b.totalMinor,
       totalAmount: b.totalMinor / 100,
-      pctOfBills: expenseCount > 0 ? Math.round((b.count / expenseCount) * 100) : 0
+      pctOfTrip: bracketTripPcts[idx] ?? 0,
+      pctOfBills: bracketBillPcts[idx] ?? 0
     }))
   };
 
   // Split Style Breakdown (only non-zero modes, mixed modes trigger inline footer)
-  const rawSplitItems = [
-    {
-      id: "equal",
-      label: "Equal",
-      count: splitCounts.equal,
-      percent: expenseCount > 0 ? Math.round((splitCounts.equal / expenseCount) * 100) : 0,
-      colorVar: "var(--chart-1)"
-    },
-    {
-      id: "exact",
-      label: "Exact",
-      count: splitCounts.exact,
-      percent: expenseCount > 0 ? Math.round((splitCounts.exact / expenseCount) * 100) : 0,
-      colorVar: "var(--chart-2)"
-    },
-    {
-      id: "percent",
-      label: "Percent",
-      count: splitCounts.percent,
-      percent: expenseCount > 0 ? Math.round((splitCounts.percent / expenseCount) * 100) : 0,
-      colorVar: "var(--chart-3)"
-    }
-  ];
-  const nonZeroSplitItems = rawSplitItems.filter((item) => item.count > 0);
+  const rawSplitDefs = [
+    { id: "equal", label: "Equal", count: splitCounts.equal, colorVar: "var(--chart-1)" },
+    { id: "exact", label: "Exact", count: splitCounts.exact, colorVar: "var(--chart-2)" },
+    { id: "percent", label: "Percent", count: splitCounts.percent, colorVar: "var(--chart-3)" }
+  ].filter((item) => item.count > 0);
+  const splitPercents = allocateRoundedPercents(rawSplitDefs.map((item) => item.count));
+  const nonZeroSplitItems = rawSplitDefs.map((item, idx) => ({
+    ...item,
+    percent: splitPercents[idx] ?? 0
+  }));
 
   const splitStyles = {
     total: expenseCount,

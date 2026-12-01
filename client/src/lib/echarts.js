@@ -3,7 +3,6 @@ import {
   BarChart,
   GaugeChart,
   PieChart,
-  RadarChart,
   TreemapChart
 } from "echarts/charts";
 import {
@@ -25,8 +24,7 @@ echarts.use([
   GaugeChart,
   BarChart,
   PieChart,
-  TreemapChart,
-  RadarChart
+  TreemapChart
 ]);
 
 export { echarts };

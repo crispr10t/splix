@@ -67,7 +67,7 @@ export function TripHighlightsCard({ tripHighlights, currency }) {
   if (banker) {
     items.push({
       key: "banker",
-      label: "The Banker",
+      label: "Most Bills Paid",
       personName: banker.name,
       isYou: banker.isYou,
       subtext: `${banker.billCount} of ${banker.totalBills} ${
@@ -80,10 +80,10 @@ export function TripHighlightsCard({ tripHighlights, currency }) {
     const belowText =
       budgetKing.belowAvgPercent > 0
         ? `${budgetKing.belowAvgPercent}% below avg`
-        : "Lowest share";
+        : "Minimum share";
     items.push({
       key: "budget-king",
-      label: "Budget King",
+      label: "Lowest Share",
       personName: budgetKing.name,
       isYou: budgetKing.isYou,
       subtext: `${money(budgetKing.consumedMinor, currency)} · ${belowText}`

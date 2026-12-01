@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { classifySplitMode, computeSummaryStats } from "./summaryStats.js";
+import {
+  allocateRoundedPercents,
+  classifySplitMode,
+  computeSummaryStats
+} from "./summaryStats.js";
 
 test("zero-expense group returns clean zeroed metrics and 100% settled progress", () => {
   const stats = computeSummaryStats({
@@ -125,7 +129,8 @@ test("6+ categories collapse tail slices into a 5th Other bucket using --chart-1
     stats.categories.map((c) => c.colorVar),
     ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"]
   );
-  assert.equal(stats.spendingDna.show, true);
+  // Single participant => delta === 0 everywhere => Spending Delta Bars auto-hide cleanly
+  assert.equal(stats.spendingDna.show, false);
   assert.equal(stats.spendingDna.axes.length, 6);
 });
 
@@ -493,14 +498,78 @@ test("Group 3 categoryTreemap and topExpenses share category colors and cap >10 
   assert.equal(stats.topExpenses.items[1].title, "Rafting");
   assert.equal(stats.topExpenses.items[1].categoryColorIndex, 1);
 
-  // Spending DNA is visible (>= 3 categories) with tight axisMax (~1.08x peak)
-  // Peak share here is Stay = 8400 (8400 * 1.08 = 9072 -> rounds tightly to 9200 or <= 9400)
-  assert.equal(stats.spendingDna.show, true);
-  assert.ok(stats.spendingDna.axisMax >= 8400 && stats.spendingDna.axisMax <= 9400);
+  // Spending DNA / Category Delta Bars auto-hide when all shares are equal within ₹0.50
+  assert.equal(stats.spendingDna.show, false);
   assert.equal(stats.spendingDna.axes.length, 3);
   assert.equal(stats.expenseSizes.totalBills, 14);
   assert.equal(stats.splitStyle.hasMixedSplitModes, false);
   assert.equal(stats.splitStyle.items[0].label, "Equal");
+});
+
+test("allocateRoundedPercents sums exactly to 100% and delta bars sort + auto-show on uneven splits", () => {
+  const rounded = allocateRoundedPercents([1, 1, 1]);
+  assert.deepEqual(rounded, [34, 33, 33]);
+  assert.equal(rounded.reduce((a, b) => a + b, 0), 100);
+
+  const expenses = [
+    {
+      id: "e1",
+      title: "Stay",
+      amountMinor: 300000,
+      paidByParticipantId: "p1",
+      category: "stay",
+      splitJson: { p1: 100000, p2: 100000, p3: 100000 } // delta 0
+    },
+    {
+      id: "e2",
+      title: "Paragliding",
+      amountMinor: 200000,
+      paidByParticipantId: "p1",
+      category: "entertainment",
+      splitJson: { p1: 200000 } // p1 = 2000, avg = 666.67 -> +1333.33
+    },
+    {
+      id: "e3",
+      title: "Food",
+      amountMinor: 300000,
+      paidByParticipantId: "p2",
+      category: "food",
+      splitJson: { p2: 150000, p3: 150000 } // p1 = 0, avg = 1000 -> -1000
+    }
+  ];
+
+  const stats = computeSummaryStats({
+    expenses,
+    participants: [
+      { id: "p1", name: "Piyush" },
+      { id: "p2", name: "Tanmay" },
+      { id: "p3", name: "Meera" }
+    ],
+    selectedParticipantId: "p1"
+  });
+
+  assert.equal(stats.spendingDna.show, true);
+  assert.deepEqual(
+    stats.spendingDna.axes.map((a) => a.shortLabel),
+    ["Entertainment", "Stay", "Food"]
+  );
+  assert.ok(stats.spendingDna.axes[0].deltaMinor > 0);
+  assert.equal(stats.spendingDna.axes[1].deltaMinor, 0);
+  assert.ok(stats.spendingDna.axes[2].deltaMinor < 0);
+
+  // Category treemap & Who Carried It percentages sum strictly to 100%
+  assert.equal(
+    stats.categoryTreemap.categories.reduce((s, c) => s + c.pct, 0),
+    100
+  );
+  assert.equal(
+    stats.whoCarriedIt.amount.reduce((s, c) => s + c.percent, 0),
+    100
+  );
+  assert.equal(
+    stats.whoCarriedIt.bills.reduce((s, c) => s + c.percent, 0),
+    100
+  );
 });
 
 test("mixed splitStyle uses 'Percent' label instead of '%'", () => {

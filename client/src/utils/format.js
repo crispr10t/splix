@@ -33,6 +33,25 @@ export function money(amountMinor, currency = "INR") {
   }
 }
 
+export function compactMoney(amountMinor, currency = "INR") {
+  const minor = Math.round(Number(amountMinor || 0));
+  const sign = minor < 0 ? "-" : "";
+  const absVal = Math.abs(minor) / 100;
+  const symbol = getCurrencySymbol(currency);
+  const spacing = symbol.length > 1 ? " " : "";
+
+  if (absVal === 0) return `${symbol}${spacing}0`;
+  if (absVal >= 1000) {
+    const k = absVal / 1000;
+    const formatted = Number.isInteger(k) ? String(k) : k.toFixed(1).replace(/\.0$/, "");
+    return `${sign}${symbol}${spacing}${formatted}k`;
+  }
+  const rounded = Number.isInteger(absVal)
+    ? String(absVal)
+    : absVal.toFixed(2).replace(/\.?0+$/, "");
+  return `${sign}${symbol}${spacing}${rounded}`;
+}
+
 export function getMoneyFlowProps(amountMinor, currency = "INR") {
   const minor = Math.round(Number(amountMinor || 0));
   const isWhole = Math.abs(minor) % 100 === 0;
