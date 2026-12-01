@@ -1,17 +1,17 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { BarChart3 } from "lucide-react";
 import { computeSummaryStats } from "@/lib/summaryStats";
+import { SummaryFilterBar } from "@/components/summary/SummaryFilterBar";
+import { SummarySection } from "@/components/summary/SummarySection";
 import { SummaryBentoHeader } from "@/components/summary/SummaryBentoHeader";
-import { CategoryMixCard } from "@/components/summary/CategoryMixCard";
-import { PaidVsConsumedCard } from "@/components/summary/PaidVsConsumedCard";
 import { SettlementProgressCard } from "@/components/summary/SettlementProgressCard";
-import { SpendingTimelineCard } from "@/components/summary/SpendingTimelineCard";
-import { FundingFlowCard } from "@/components/summary/FundingFlowCard";
-import { PerPersonCategoryMixCard } from "@/components/summary/PerPersonCategoryMixCard";
-import { TripSuperlativesRow } from "@/components/summary/TripSuperlativesRow";
+import { TripHighlightsCard } from "@/components/summary/TripHighlightsCard";
+import { PaidVsConsumedCard } from "@/components/summary/PaidVsConsumedCard";
+import { WhoCarriedItCard } from "@/components/summary/WhoCarriedItCard";
+import { CategoryBreakdownCard } from "@/components/summary/CategoryBreakdownCard";
+import { TopExpensesCard } from "@/components/summary/TopExpensesCard";
 import { SpendingDnaCard } from "@/components/summary/SpendingDnaCard";
-import { BillSizeCard } from "@/components/summary/BillSizeCard";
-import { SplitStyleCard } from "@/components/summary/SplitStyleCard";
+import { ExpenseSizesCard } from "@/components/summary/ExpenseSizesCard";
 
 export function SummaryTab({
   expenses = [],
@@ -21,6 +21,8 @@ export function SummaryTab({
   currency = "INR",
   selectedParticipantId = ""
 }) {
+  const [activeSection, setActiveSection] = useState("all");
+
   const stats = useMemo(
     () =>
       computeSummaryStats({
@@ -45,86 +47,73 @@ export function SummaryTab({
     );
   }
 
-  // Balance middle half-width pool so odd auto-hidden counts never leave an empty desktop slot
-  const middlePoolCount =
-    1 + // SettlementProgressCard
-    (stats.fundingFlow.show ? 1 : 0) +
-    (stats.perPersonCategoryMix.show ? 1 : 0) +
-    (stats.spendingDna.show ? 1 : 0);
-  const middleIsOdd = middlePoolCount % 2 === 1;
+  const populatedSections = [
+    { id: "overview", label: "Overview" },
+    { id: "people", label: "People" },
+    { id: "spending", label: "Spending" }
+  ];
 
-  const spanLastConditional =
-    middleIsOdd &&
-    (stats.spendingDna.show || stats.perPersonCategoryMix.show || stats.fundingFlow.show);
-
-  const dnaClass =
-    middleIsOdd && stats.spendingDna.show ? "md:col-span-2" : "";
-  const perPersonClass =
-    middleIsOdd && !stats.spendingDna.show && stats.perPersonCategoryMix.show
-      ? "md:col-span-2"
-      : "";
-  const fundingClass =
-    middleIsOdd &&
-    !stats.spendingDna.show &&
-    !stats.perPersonCategoryMix.show &&
-    stats.fundingFlow.show
-      ? "md:col-span-2"
-      : "";
-  const settlementClass = middleIsOdd && !spanLastConditional ? "md:col-span-2" : "";
+  const hasSpendingDna = Boolean(stats.spendingDna?.show);
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch pb-2">
-      {/* Row 1 (Full width): Personal Bento Header */}
-      <SummaryBentoHeader stats={stats} currency={currency} />
-
-      {/* Row 2 (Full width, auto-hidden if < 2 distinct dates): Daily Spend & Cumulative Burn */}
-      <SpendingTimelineCard timeline={stats.timeline} currency={currency} />
-
-      {/* Tier 1 Core Pair */}
-      <CategoryMixCard
-        categories={stats.categories}
-        totalSpendMinor={stats.totalSpendMinor}
-        currency={currency}
-      />
-      <PaidVsConsumedCard
-        participantBreakdown={stats.participantBreakdown}
-        currency={currency}
-        selectedParticipantId={selectedParticipantId}
+    <div className="space-y-5 pb-2">
+      <SummaryFilterBar
+        sections={populatedSections}
+        activeSection={activeSection}
+        onSelectSection={setActiveSection}
       />
 
-      {/* Trip Superlatives (Full width 4-tile Bento strip) */}
-      <TripSuperlativesRow
-        superlatives={stats.superlatives}
-        expenseCount={stats.expenseCount}
-        currency={currency}
-      />
+      {(activeSection === "all" || activeSection === "overview") && (
+        <SummarySection id="overview" title="Overview">
+          <SummaryBentoHeader stats={stats} currency={currency} />
+          <SettlementProgressCard
+            settlementProgress={stats.settlementProgress}
+            currency={currency}
+          />
+          <TripHighlightsCard
+            tripHighlights={stats.tripHighlights}
+            currency={currency}
+          />
+        </SummarySection>
+      )}
 
-      {/* Balanced Middle Half-Width Bento Cards */}
-      <SettlementProgressCard
-        settlementProgress={stats.settlementProgress}
-        currency={currency}
-        className={settlementClass}
-      />
-      <FundingFlowCard
-        fundingFlow={stats.fundingFlow}
-        currency={currency}
-        className={fundingClass}
-      />
-      <PerPersonCategoryMixCard
-        perPersonCategoryMix={stats.perPersonCategoryMix}
-        currency={currency}
-        selectedParticipantId={selectedParticipantId}
-        className={perPersonClass}
-      />
-      <SpendingDnaCard
-        spendingDna={stats.spendingDna}
-        currency={currency}
-        className={dnaClass}
-      />
+      {(activeSection === "all" || activeSection === "people") && (
+        <SummarySection id="people" title="People">
+          <PaidVsConsumedCard
+            paidVsConsumed={stats.paidVsConsumed}
+            currency={currency}
+          />
+          <WhoCarriedItCard
+            whoCarriedIt={stats.whoCarriedIt}
+            currency={currency}
+          />
+        </SummarySection>
+      )}
 
-      {/* Tier 3 Micro-Insights Pair */}
-      <BillSizeCard billSizes={stats.billSizes} currency={currency} />
-      <SplitStyleCard splitStyles={stats.splitStyles} />
+      {(activeSection === "all" || activeSection === "spending") && (
+        <SummarySection id="spending" title="Spending">
+          <CategoryBreakdownCard
+            categoryTreemap={stats.categoryTreemap}
+            currency={currency}
+            className={hasSpendingDna ? "" : "md:col-span-2"}
+          />
+          <TopExpensesCard
+            topExpenses={stats.topExpenses}
+            currency={currency}
+          />
+          {hasSpendingDna && (
+            <SpendingDnaCard
+              spendingDna={stats.spendingDna}
+              currency={currency}
+            />
+          )}
+          <ExpenseSizesCard
+            expenseSizes={stats.expenseSizes}
+            splitStyle={stats.splitStyle}
+            currency={currency}
+          />
+        </SummarySection>
+      )}
     </div>
   );
 }

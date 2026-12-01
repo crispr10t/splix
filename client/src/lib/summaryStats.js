@@ -8,14 +8,18 @@ const CHART_COLOR_VARS = [
   "var(--chart-5)"
 ];
 
-function parseExpenseCalendarDate(expense) {
-  const raw = expense?.date || expense?.createdAt;
+function parseExpenseDateObj(raw) {
   if (!raw) return null;
   const d =
     typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw)
       ? new Date(`${raw}T00:00:00`)
       : new Date(raw);
-  if (Number.isNaN(d.getTime())) return null;
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function parseExpenseCalendarDate(expense) {
+  const d = parseExpenseDateObj(expense?.date || expense?.createdAt);
+  if (!d) return null;
 
   const year = d.getFullYear();
   const month = String(d.getMonth() + 1).padStart(2, "0");
@@ -23,7 +27,7 @@ function parseExpenseCalendarDate(expense) {
   const dateKey = `${year}-${month}-${day}`;
   const label = d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
   const localMidTs = new Date(year, d.getMonth(), d.getDate()).getTime();
-  return { dateKey, label, localMidTs };
+  return { dateKey, label, localMidTs, timestamp: d.getTime() };
 }
 
 /**
@@ -59,8 +63,7 @@ export function classifySplitMode(expense) {
 }
 
 /**
- * Computes pure, memoizable summary metrics for the Summary tab Bento Grid (Tiers 1–3).
- * Respects integer-minor currency math so floating-point drift cannot occur.
+ * Computes pure, memoizable summary metrics for the Summary tab.
  */
 export function computeSummaryStats({
   expenses = [],
@@ -95,8 +98,8 @@ export function computeSummaryStats({
   );
 
   const categoryTotals = new Map();
+  const categoryExpensesMap = new Map();
   const dayBuckets = new Map();
-  const payerCatMatrix = new Map(); // `${payerId}::${catId}` -> minor
   const splitCounts = { equal: 0, exact: 0, percent: 0 };
   const billSizeBuckets = [
     { id: "lt250", count: 0, totalMinor: 0 },
@@ -105,19 +108,25 @@ export function computeSummaryStats({
     { id: "5kplus", count: 0, totalMinor: 0 }
   ];
 
-  for (const expense of safeExpenses) {
+  const chronologicalExpenses = [];
+  const pairwiseDebts = new Map();
+
+  safeExpenses.forEach((expense, idx) => {
     const amountMinor = Math.round(Number(expense?.amountMinor || 0));
     totalSpendMinor += amountMinor;
 
     const catId = expense?.category || "general";
     const payerId = expense?.paidByParticipantId || "";
+    const payerName = memberMap.get(payerId)?.name || "Member";
 
     if (!largestExpense || amountMinor > largestExpense.amountMinor) {
       largestExpense = {
         id: expense?.id || "",
         title: expense?.title || "Expense",
         amountMinor,
-        paidByParticipantId: payerId
+        paidByParticipantId: payerId,
+        payerName,
+        isPayerYou: Boolean(selectedParticipantId && payerId === selectedParticipantId)
       };
     }
 
@@ -125,11 +134,6 @@ export function computeSummaryStats({
     if (payer) {
       payer.paidMinor += amountMinor;
       payer.billCount += 1;
-
-      if (amountMinor > 0) {
-        const flowKey = `${payerId}::${catId}`;
-        payerCatMatrix.set(flowKey, (payerCatMatrix.get(flowKey) || 0) + amountMinor);
-      }
     }
 
     for (const [pId, rawShare] of Object.entries(expense?.splitJson || {})) {
@@ -142,6 +146,11 @@ export function computeSummaryStats({
           (consumer.consumedByCat.get(catId) || 0) + shareMinor
         );
       }
+      if (payerId && pId && pId !== payerId && shareMinor > 0) {
+        const pairKey = pId < payerId ? `${pId}|${payerId}` : `${payerId}|${pId}`;
+        const signed = pId < payerId ? shareMinor : -shareMinor;
+        pairwiseDebts.set(pairKey, (pairwiseDebts.get(pairKey) || 0) + signed);
+      }
     }
 
     const prevCat = categoryTotals.get(catId) || { amountMinor: 0, count: 0 };
@@ -150,8 +159,28 @@ export function computeSummaryStats({
       count: prevCat.count + 1
     });
 
-    // Timeline bucketing
     const parsedDate = parseExpenseCalendarDate(expense);
+
+    if (amountMinor > 0) {
+      const list = categoryExpensesMap.get(catId) || [];
+      list.push({
+        id: expense?.id || `exp-${idx}`,
+        title: expense?.title || "Expense",
+        name: expense?.title || "Expense",
+        amountMinor,
+        payerId,
+        payerName,
+        isCurrentUserPayer: Boolean(
+          selectedParticipantId && payerId === selectedParticipantId
+        ),
+        dateLabel: parsedDate?.label || "",
+        ts: parsedDate?.timestamp ?? idx,
+        categoryId: catId
+      });
+      categoryExpensesMap.set(catId, list);
+    }
+
+    // Timeline bucketing
     if (parsedDate) {
       const existingDay = dayBuckets.get(parsedDate.dateKey) || {
         dateKey: parsedDate.dateKey,
@@ -164,6 +193,17 @@ export function computeSummaryStats({
       existingDay.billCount += 1;
       dayBuckets.set(parsedDate.dateKey, existingDay);
     }
+
+    chronologicalExpenses.push({
+      expense,
+      idx,
+      ts: parsedDate?.timestamp ?? idx,
+      dateLabel: parsedDate?.label || "",
+      payerId,
+      payerName,
+      catId,
+      amountMinor
+    });
 
     // Bill size bucketing
     if (amountMinor < 25000) {
@@ -183,10 +223,11 @@ export function computeSummaryStats({
     // Split style classification
     const splitMode = classifySplitMode(expense);
     splitCounts[splitMode] += 1;
-  }
+  });
 
   const rawAvgMinor = participantCount > 0 ? totalSpendMinor / participantCount : 0;
   const avgPerPersonMinor = participantCount > 0 ? Math.round(rawAvgMinor) : 0;
+  const avgBillMinor = expenseCount > 0 ? Math.round(totalSpendMinor / expenseCount) : 0;
 
   // Paid vs Consumed sorted descending by highest Paid
   const participantBreakdown = Array.from(memberMap.values())
@@ -210,6 +251,128 @@ export function computeSummaryStats({
       });
     });
 
+  // Group 2A: Paid vs. Consumed Dumbbell series (sorted descending by netGap = paid - consumed)
+  const paidVsConsumed = Array.from(memberMap.values())
+    .map((m) => {
+      const isCurrentUser = Boolean(selectedParticipantId && m.id === selectedParticipantId);
+      const netGapMinor = m.paidMinor - m.consumedMinor;
+      return {
+        id: m.id,
+        name: m.name,
+        isCurrentUser,
+        displayName: isCurrentUser ? `${m.name} (You)` : m.name,
+        paidMinor: m.paidMinor,
+        consumedMinor: m.consumedMinor,
+        netGapMinor,
+        paid: m.paidMinor / 100,
+        consumed: m.consumedMinor / 100,
+        netGap: netGapMinor / 100,
+        billsPaid: m.billCount
+      };
+    })
+    .sort((a, b) => {
+      if (b.netGapMinor !== a.netGapMinor) return b.netGapMinor - a.netGapMinor;
+      return (a.name || "").localeCompare(b.name || "", undefined, {
+        sensitivity: "base",
+        numeric: true
+      });
+    });
+
+  // Group 2B: Who Carried It Padded Donut (payers only, fixed per-person color rank by Amount)
+  const activePayers = Array.from(memberMap.values()).filter(
+    (m) => m.billCount > 0 || m.paidMinor > 0
+  );
+
+  const payersByAmount = [...activePayers].sort((a, b) => {
+    if (b.paidMinor !== a.paidMinor) return b.paidMinor - a.paidMinor;
+    if (b.billCount !== a.billCount) return b.billCount - a.billCount;
+    return (a.name || "").localeCompare(b.name || "", undefined, {
+      sensitivity: "base",
+      numeric: true
+    });
+  });
+
+  const payerColorIndexMap = new Map();
+  payersByAmount.forEach((m, idx) => {
+    payerColorIndexMap.set(m.id, idx < 5 ? idx : -1);
+  });
+
+  function buildCarriedSlices(mode) {
+    const sorted =
+      mode === "amount"
+        ? payersByAmount
+        : [...activePayers].sort((a, b) => {
+            if (b.billCount !== a.billCount) return b.billCount - a.billCount;
+            if (b.paidMinor !== a.paidMinor) return b.paidMinor - a.paidMinor;
+            return (a.name || "").localeCompare(b.name || "", undefined, {
+              sensitivity: "base",
+              numeric: true
+            });
+          });
+
+    const needsGrouping = sorted.length > 6;
+    const head = needsGrouping ? sorted.slice(0, 5) : sorted;
+    const tail = needsGrouping ? sorted.slice(5) : [];
+
+    const combined = head.map((m) => {
+      const isCurrentUser = Boolean(selectedParticipantId && m.id === selectedParticipantId);
+      const fixedIndex = payerColorIndexMap.get(m.id) ?? -1;
+      return {
+        id: m.id,
+        name: m.name,
+        isCurrentUser,
+        displayName: isCurrentUser ? `${m.name} (You)` : m.name,
+        isOthers: false,
+        paidMinor: m.paidMinor,
+        billsPaid: m.billCount,
+        colorIndex: fixedIndex
+      };
+    });
+
+    if (tail.length > 0) {
+      combined.push({
+        id: "others",
+        name: "Others",
+        isCurrentUser: false,
+        displayName: "Others",
+        isOthers: true,
+        paidMinor: tail.reduce((sum, m) => sum + m.paidMinor, 0),
+        billsPaid: tail.reduce((sum, m) => sum + m.billCount, 0),
+        colorIndex: -1
+      });
+    }
+
+    return combined.map((slice) => {
+      const colorVar =
+        slice.colorIndex >= 0
+          ? CHART_COLOR_VARS[slice.colorIndex % CHART_COLOR_VARS.length]
+          : "var(--chart-neutral)";
+      const amountPercent =
+        totalSpendMinor > 0 ? Math.round((slice.paidMinor / totalSpendMinor) * 100) : 0;
+      const billsPercent =
+        expenseCount > 0 ? Math.round((slice.billsPaid / expenseCount) * 100) : 0;
+
+      return {
+        ...slice,
+        value: mode === "amount" ? slice.paidMinor / 100 : slice.billsPaid,
+        percent: mode === "amount" ? amountPercent : billsPercent,
+        amountPercent,
+        billsPercent,
+        colorVar
+      };
+    });
+  }
+
+  const whoCarriedIt = {
+    payersCount: activePayers.length,
+    totalMembersCount: participantCount,
+    totalBills: expenseCount,
+    totalSpendMinor,
+    isRose: activePayers.length >= 3,
+    amount: buildCarriedSlices("amount"),
+    bills: buildCarriedSlices("bills")
+  };
+
   // Active user personal stats
   const activeMember = selectedParticipantId ? memberMap.get(selectedParticipantId) || null : null;
   let personal = null;
@@ -225,8 +388,9 @@ export function computeSummaryStats({
 
     if (rawAvgMinor > 0 && expenseCount > 0) {
       const diffMinor = yourShareMinor - rawAvgMinor;
-      deltaPercent = Math.round((diffMinor / rawAvgMinor) * 100);
-      if (Math.abs(diffMinor) > 1 && deltaPercent !== 0) {
+      const roundedPct = Math.round((diffMinor / rawAvgMinor) * 100);
+      if (Math.abs(diffMinor) > 5 && Math.abs(roundedPct) > 1) {
+        deltaPercent = roundedPct;
         if (deltaPercent > 0) {
           deltaDirection = "up";
           deltaLabel = `+${deltaPercent}% vs avg`;
@@ -250,6 +414,42 @@ export function computeSummaryStats({
     };
   }
 
+  // Hero Sparkline Series (only when >= 2 expenses exist)
+  let heroSparklines = { show: false, tripSpend: [], personalShare: [] };
+  if (expenseCount >= 2) {
+    const sortedExp = [...chronologicalExpenses].sort((a, b) =>
+      a.ts !== b.ts ? a.ts - b.ts : a.idx - b.idx
+    );
+    let cumTotal = 0;
+    let cumShare = 0;
+    const targetPersonId = selectedParticipantId || participantBreakdown[0]?.id || "";
+    const tripSpend = [];
+    const personalShare = [];
+
+    sortedExp.forEach((item, i) => {
+      const amt = Math.round(Number(item.expense?.amountMinor || 0));
+      const share = targetPersonId
+        ? Math.round(Number(item.expense?.splitJson?.[targetPersonId] || 0))
+        : 0;
+      cumTotal += amt;
+      cumShare += share;
+      tripSpend.push({
+        index: i,
+        label: item.dateLabel || `#${i + 1}`,
+        value: cumTotal / 100,
+        valueMinor: cumTotal
+      });
+      personalShare.push({
+        index: i,
+        label: item.dateLabel || `#${i + 1}`,
+        value: cumShare / 100,
+        valueMinor: cumShare
+      });
+    });
+
+    heroSparklines = { show: true, tripSpend, personalShare };
+  }
+
   // Category Mix (max 5 slices; group 6+ minor categories into Other)
   const rawCategories = Array.from(categoryTotals.entries())
     .filter(([, entry]) => entry.amountMinor > 0)
@@ -263,7 +463,19 @@ export function computeSummaryStats({
         count: entry.count
       };
     })
-    .sort((a, b) => b.amountMinor - a.amountMinor);
+    .sort((a, b) => {
+      if (b.amountMinor !== a.amountMinor) return b.amountMinor - a.amountMinor;
+      if (b.count !== a.count) return b.count - a.count;
+      return (a.label || "").localeCompare(b.label || "", undefined, {
+        sensitivity: "base"
+      });
+    });
+
+  // Shared stable category-to-palette map (0..4 -> --chart-1..5, 5+ -> --chart-neutral)
+  const categoryColorIndexMap = new Map();
+  rawCategories.forEach((cat, idx) => {
+    categoryColorIndexMap.set(cat.id, idx < 5 ? idx : -1);
+  });
 
   const rawCatToGroupedId = new Map();
   let groupedCategories = [];
@@ -304,9 +516,303 @@ export function computeSummaryStats({
     };
   });
 
-  const categoryColorById = new Map(categories.map((c) => [c.id, c.colorVar]));
+  // Sunburst Hierarchy (Category -> Individual Expenses, cap > 8 leaves into top 7 + Other)
+  const groupedChildrenMap = new Map();
+  for (const [rawCatId, expList] of categoryExpensesMap.entries()) {
+    const groupedId = rawCatToGroupedId.get(rawCatId) || rawCatId;
+    const acc = groupedChildrenMap.get(groupedId) || [];
+    acc.push(...expList);
+    groupedChildrenMap.set(groupedId, acc);
+  }
 
-  // Settlement Progress Gauge math
+  const sunburstData = {
+    name: "All Categories",
+    children: categories.map((cat) => {
+      const catExpenses = [...(groupedChildrenMap.get(cat.id) || [])].sort(
+        (a, b) => b.amountMinor - a.amountMinor
+      );
+      let leafItems = catExpenses;
+      if (catExpenses.length > 8) {
+        const topSeven = catExpenses.slice(0, 7);
+        const remainder = catExpenses.slice(7);
+        const remMinor = remainder.reduce((s, e) => s + e.amountMinor, 0);
+        leafItems = [
+          ...topSeven,
+          {
+            id: `${cat.id}-other-leaves`,
+            name: `Other (${remainder.length} bills)`,
+            amountMinor: remMinor,
+            payerName: "Multiple"
+          }
+        ];
+      }
+
+      return {
+        name: cat.shortLabel,
+        fullLabel: cat.label,
+        color: cat.colorVar,
+        amountMinor: cat.amountMinor,
+        percent: cat.percent,
+        children: leafItems.map((exp) => ({
+          name: exp.name,
+          value: exp.amountMinor / 100,
+          amountMinor: exp.amountMinor,
+          payerName: exp.payerName,
+          categoryLabel: cat.label
+        }))
+      };
+    })
+  };
+
+  // Group 3A: Category Breakdown Treemap Hierarchy (guardrail >10 bills -> top 9 + Other)
+  const categoryTreemap = {
+    totalSpendMinor,
+    categories: rawCategories.map((cat) => {
+      const colorIndex = categoryColorIndexMap.get(cat.id) ?? -1;
+      const colorVar =
+        colorIndex >= 0
+          ? CHART_COLOR_VARS[colorIndex % CHART_COLOR_VARS.length]
+          : "var(--chart-neutral)";
+      const pct = totalSpendMinor > 0 ? Math.round((cat.amountMinor / totalSpendMinor) * 100) : 0;
+
+      const sortedExpenses = [...(categoryExpensesMap.get(cat.id) || [])].sort((a, b) => {
+        if (b.amountMinor !== a.amountMinor) return b.amountMinor - a.amountMinor;
+        return b.ts - a.ts;
+      });
+
+      let leafExpenses = sortedExpenses;
+      if (sortedExpenses.length > 10) {
+        const topNine = sortedExpenses.slice(0, 9);
+        const remainder = sortedExpenses.slice(9);
+        const remMinor = remainder.reduce((s, e) => s + e.amountMinor, 0);
+        leafExpenses = [
+          ...topNine,
+          {
+            id: `${cat.id}-other-bills`,
+            title: `Other (${remainder.length} bills)`,
+            name: `Other (${remainder.length} bills)`,
+            amountMinor: remMinor,
+            payerName: "Multiple",
+            isCurrentUserPayer: false,
+            dateLabel: "",
+            isAggregate: true
+          }
+        ];
+      }
+
+      return {
+        id: cat.id,
+        name: cat.shortLabel,
+        fullLabel: cat.label,
+        amountMinor: cat.amountMinor,
+        value: cat.amountMinor / 100,
+        pct,
+        billCount: cat.count,
+        colorIndex,
+        colorVar,
+        children: leafExpenses.map((exp) => ({
+          id: exp.id,
+          name: exp.title,
+          title: exp.title,
+          amountMinor: exp.amountMinor,
+          value: exp.amountMinor / 100,
+          payerName: exp.payerName,
+          isCurrentUserPayer: Boolean(exp.isCurrentUserPayer),
+          dateLabel: exp.dateLabel || "",
+          pctOfCategory:
+            cat.amountMinor > 0 ? Math.round((exp.amountMinor / cat.amountMinor) * 100) : 0,
+          pctOfTotal:
+            totalSpendMinor > 0 ? Math.round((exp.amountMinor / totalSpendMinor) * 100) : 0,
+          colorIndex,
+          isAggregate: Boolean(exp.isAggregate)
+        }))
+      };
+    })
+  };
+
+  // Group 3B: Top 5 Expenses sorted descending by amount (tie-breaker: most recent date)
+  const topExpenses = {
+    totalBills: expenseCount,
+    items: chronologicalExpenses
+      .filter((item) => item.amountMinor > 0)
+      .sort((a, b) => {
+        if (b.amountMinor !== a.amountMinor) return b.amountMinor - a.amountMinor;
+        if (b.ts !== a.ts) return b.ts - a.ts;
+        return b.idx - a.idx;
+      })
+      .slice(0, 5)
+      .map((item) => {
+        const cat = getCategory(item.catId);
+        const colorIndex = categoryColorIndexMap.get(item.catId) ?? -1;
+        const colorVar =
+          colorIndex >= 0
+            ? CHART_COLOR_VARS[colorIndex % CHART_COLOR_VARS.length]
+            : "var(--chart-neutral)";
+        return {
+          id: item.expense?.id || `top-${item.idx}`,
+          title: item.expense?.title || "Expense",
+          amountMinor: item.amountMinor,
+          amount: item.amountMinor / 100,
+          pctOfTotal:
+            totalSpendMinor > 0 ? Math.round((item.amountMinor / totalSpendMinor) * 100) : 0,
+          categoryId: item.catId,
+          categoryName: cat.shortLabel,
+          categoryFullLabel: cat.label,
+          categoryColorIndex: colorIndex,
+          colorVar,
+          payerName: item.payerName,
+          isCurrentUserPayer: Boolean(
+            selectedParticipantId && item.payerId === selectedParticipantId
+          ),
+          dateLabel: item.dateLabel
+        };
+      })
+  };
+
+  // Running Net Balance Timeline (Profit/Loss Line for active user)
+  let runningBalance = {
+    show: false,
+    currentNetMinor: 0,
+    series: []
+  };
+
+  if (selectedParticipantId) {
+    const events = [];
+    for (const item of chronologicalExpenses) {
+      const exp = item.expense;
+      const amt = Math.round(Number(exp?.amountMinor || 0));
+      const paidByMe = exp?.paidByParticipantId === selectedParticipantId;
+      const myShare = Math.round(Number(exp?.splitJson?.[selectedParticipantId] || 0));
+      if (!paidByMe && myShare === 0) continue;
+
+      const deltaMinor = (paidByMe ? amt : 0) - myShare;
+      events.push({
+        ts: item.ts,
+        order: 0,
+        seq: item.idx,
+        title: exp?.title || "Expense",
+        dateLabel: item.dateLabel,
+        deltaMinor,
+        kind: "expense"
+      });
+    }
+
+    safeHistory.forEach((s, idx) => {
+      const isFromMe = s?.fromParticipantId === selectedParticipantId;
+      const isToMe = s?.toParticipantId === selectedParticipantId;
+      if (!isFromMe && !isToMe) return;
+
+      const amt = Math.round(Number(s?.amountMinor || 0));
+      const deltaMinor = isFromMe ? amt : -amt;
+      const d = parseExpenseDateObj(s?.date || s?.createdAt);
+      const ts = d ? d.getTime() : Date.now() + idx;
+      const dateLabel = d
+        ? d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })
+        : "";
+      const counterparty = isFromMe
+        ? s?.toName || memberMap.get(s?.toParticipantId)?.name || "Member"
+        : s?.fromName || memberMap.get(s?.fromParticipantId)?.name || "Member";
+
+      events.push({
+        ts,
+        order: 1,
+        seq: idx,
+        title: `Settlement · ${counterparty}`,
+        dateLabel,
+        deltaMinor,
+        kind: "settlement"
+      });
+    });
+
+    events.sort((a, b) => {
+      if (a.ts !== b.ts) return a.ts - b.ts;
+      if (a.order !== b.order) return a.order - b.order;
+      return a.seq - b.seq;
+    });
+
+    if (events.length >= 2) {
+      let runningNetMinor = 0;
+      const firstTs = events[0].ts;
+      const series = [
+        {
+          date: new Date(firstTs - 60000),
+          label: "Start",
+          title: "Opening balance",
+          deltaMinor: 0,
+          netMinor: 0,
+          net: 0
+        }
+      ];
+
+      let lastTs = firstTs - 60000;
+      for (const ev of events) {
+        runningNetMinor += ev.deltaMinor;
+        const pointTs = ev.ts <= lastTs ? lastTs + 60000 : ev.ts;
+        lastTs = pointTs;
+        series.push({
+          date: new Date(pointTs),
+          label: ev.dateLabel || "Event",
+          title: ev.title,
+          deltaMinor: ev.deltaMinor,
+          netMinor: runningNetMinor,
+          net: runningNetMinor / 100
+        });
+      }
+
+      runningBalance = {
+        show: true,
+        currentNetMinor: runningNetMinor,
+        series
+      };
+    }
+  }
+
+  // Top Payers Ring Data (Ring Chart — top 4 payers with Paid > 0)
+  const payerRings = participantBreakdown
+    .filter((m) => m.paidMinor > 0)
+    .slice(0, 4)
+    .map((p, idx) => {
+      const exactPercent = totalSpendMinor > 0 ? (p.paidMinor / totalSpendMinor) * 100 : 0;
+      const percent = totalSpendMinor > 0 ? Math.round(exactPercent) : 0;
+      return {
+        id: p.id,
+        label: p.name,
+        displayName: p.id === selectedParticipantId ? `${p.name} (You)` : p.name,
+        value: percent,
+        exactPercent,
+        maxValue: 100,
+        amountMinor: p.paidMinor,
+        billCount: p.billCount,
+        color: CHART_COLOR_VARS[idx % CHART_COLOR_VARS.length]
+      };
+    });
+
+  // Settlement Progress Gauge + Debt Simplification impact
+  const rawDebtCount = Array.from(pairwiseDebts.values()).filter(
+    (net) => Math.abs(net) > 5
+  ).length;
+
+  const expCreditors = [];
+  const expDebtors = [];
+  for (const m of memberMap.values()) {
+    const net = m.paidMinor - m.consumedMinor;
+    if (net > 5) expCreditors.push(net);
+    else if (net < -5) expDebtors.push(-net);
+  }
+  expCreditors.sort((a, b) => b - a);
+  expDebtors.sort((a, b) => b - a);
+  let initialSimplifiedCount = 0;
+  let ci = 0;
+  let di = 0;
+  while (ci < expCreditors.length && di < expDebtors.length) {
+    const transfer = Math.min(expCreditors[ci], expDebtors[di]);
+    if (transfer > 5) initialSimplifiedCount += 1;
+    expCreditors[ci] -= transfer;
+    expDebtors[di] -= transfer;
+    if (expCreditors[ci] <= 5) ci += 1;
+    if (expDebtors[di] <= 5) di += 1;
+  }
+
   const settledTotalMinor = safeHistory.reduce(
     (sum, s) => sum + Math.round(Number(s?.amountMinor || 0)),
     0
@@ -321,17 +827,26 @@ export function computeSummaryStats({
       ? 100
       : Math.min(100, Math.max(0, Math.round((settledTotalMinor / totalObligationMinor) * 100)));
 
+  const pendingCount = safeSettlements.length;
+  const simplifiedCount =
+    settledTotalMinor === 0 && pendingCount > 0 ? pendingCount : initialSimplifiedCount;
+  const showSimplification =
+    pendingCount > 0 && rawDebtCount > simplifiedCount && simplifiedCount > 0;
+
   const settlementProgress = {
     settledTotalMinor,
     remainingTotalMinor,
     totalObligationMinor,
     progressPercent,
     isAllSettled: remainingTotalMinor === 0 && expenseCount > 0,
-    pendingCount: safeSettlements.length,
-    completedCount: safeHistory.length
+    pendingCount,
+    completedCount: safeHistory.length,
+    rawDebtCount,
+    simplifiedCount,
+    showSimplification
   };
 
-  // Tier 2A: Daily Spend & Cumulative Burn Timeline
+  // Spending Timeline (>= 2 distinct dates)
   const sortedDays = Array.from(dayBuckets.values()).sort((a, b) =>
     a.dateKey.localeCompare(b.dateKey)
   );
@@ -342,6 +857,7 @@ export function computeSummaryStats({
     day.cumulativeMinor = runningTotalMinor;
     day.dailyDisplay = day.dailyMinor / 100;
     day.cumulativeDisplay = day.cumulativeMinor / 100;
+    day.date = new Date(day.localMidTs);
     if (!peakDay || day.dailyMinor > peakDay.dailyMinor) {
       peakDay = day;
     }
@@ -376,135 +892,7 @@ export function computeSummaryStats({
     daySpan
   };
 
-  // Tier 2B: Who Funded What (Allocation Sankey)
-  const activePayers = participantBreakdown.filter((m) => m.paidMinor > 0);
-  const showFundingFlow =
-    expenseCount >= 2 && (activePayers.length >= 2 || rawCategories.length >= 2);
-
-  let fundingFlow = { show: false, nodes: [], links: [], topFlow: null };
-  if (showFundingFlow) {
-    const topPayers = activePayers.slice(0, 5);
-    const tailPayers = activePayers.slice(5);
-    const payerIdToNodeKey = new Map();
-    const payerNodes = topPayers.map((p, idx) => {
-      payerIdToNodeKey.set(p.id, `payer:${p.id}`);
-      return {
-        key: `payer:${p.id}`,
-        name: p.name,
-        kind: "payer",
-        amountMinor: p.paidMinor,
-        colorVar: CHART_COLOR_VARS[idx % CHART_COLOR_VARS.length]
-      };
-    });
-    if (tailPayers.length > 0) {
-      const tailPaid = tailPayers.reduce((s, p) => s + p.paidMinor, 0);
-      for (const p of tailPayers) payerIdToNodeKey.set(p.id, "payer:others");
-      payerNodes.push({
-        key: "payer:others",
-        name: "Others",
-        kind: "payer",
-        amountMinor: tailPaid,
-        colorVar: "var(--chart-neutral)"
-      });
-    }
-
-    const catNodes = categories.map((c) => ({
-      key: `cat:${c.id}`,
-      name: c.shortLabel,
-      fullLabel: c.label,
-      kind: "category",
-      amountMinor: c.amountMinor,
-      colorVar: c.colorVar
-    }));
-
-    const nodes = [...payerNodes, ...catNodes];
-    const nodeIndexByKey = new Map(nodes.map((n, idx) => [n.key, idx]));
-    const aggregatedLinks = new Map();
-
-    for (const [matrixKey, amountMinor] of payerCatMatrix.entries()) {
-      const [pId, rawCatId] = matrixKey.split("::");
-      const pNodeKey = payerIdToNodeKey.get(pId);
-      const groupedCatId = rawCatToGroupedId.get(rawCatId) || rawCatId;
-      const cNodeKey = `cat:${groupedCatId}`;
-      if (!pNodeKey || !nodeIndexByKey.has(cNodeKey)) continue;
-
-      const linkKey = `${pNodeKey}->${cNodeKey}`;
-      aggregatedLinks.set(linkKey, (aggregatedLinks.get(linkKey) || 0) + amountMinor);
-    }
-
-    const links = Array.from(aggregatedLinks.entries())
-      .filter(([, amountMinor]) => amountMinor > 0)
-      .map(([linkKey, amountMinor]) => {
-        const [sourceKey, targetKey] = linkKey.split("->");
-        const source = nodeIndexByKey.get(sourceKey);
-        const target = nodeIndexByKey.get(targetKey);
-        const sourceNode = nodes[source];
-        const targetNode = nodes[target];
-        return {
-          source,
-          target,
-          value: amountMinor / 100,
-          amountMinor,
-          sourceKey,
-          targetKey,
-          sourceName: sourceNode.name,
-          targetName: targetNode.fullLabel || targetNode.name,
-          colorVar: targetNode.colorVar
-        };
-      })
-      .sort((a, b) => b.amountMinor - a.amountMinor);
-
-    fundingFlow = {
-      show: links.length > 0,
-      nodes,
-      links,
-      topFlow: links[0] || null
-    };
-  }
-
-  // Tier 2C: Per-Person Category Mix (100% Stacked Horizontal Bar)
-  const showPerPersonCategoryMix = rawCategories.length >= 2;
-  const perPersonCategoryMix = {
-    show: showPerPersonCategoryMix,
-    categories,
-    members: participantBreakdown.map((m) => {
-      const rawMember = memberMap.get(m.id);
-      const groupedTotals = new Map();
-      for (const [rawCatId, minor] of rawMember.consumedByCat.entries()) {
-        const groupedId = rawCatToGroupedId.get(rawCatId) || rawCatId;
-        groupedTotals.set(groupedId, (groupedTotals.get(groupedId) || 0) + minor);
-      }
-
-      const totalConsumed = m.consumedMinor;
-      const stackedRow = { id: m.id, name: m.name, totalConsumedMinor: totalConsumed };
-      const breakdown = [];
-
-      for (const cat of categories) {
-        const catMinor = groupedTotals.get(cat.id) || 0;
-        const pctExact = totalConsumed > 0 ? (catMinor / totalConsumed) * 100 : 0;
-        stackedRow[cat.id] = pctExact;
-        if (catMinor > 0) {
-          breakdown.push({
-            id: cat.id,
-            label: cat.label,
-            shortLabel: cat.shortLabel,
-            amountMinor: catMinor,
-            percent: Math.round(pctExact),
-            colorVar: categoryColorById.get(cat.id) || "var(--chart-1)"
-          });
-        }
-      }
-
-      breakdown.sort((a, b) => b.amountMinor - a.amountMinor);
-
-      return {
-        ...stackedRow,
-        breakdown
-      };
-    })
-  };
-
-  // Tier 3A: Trip Superlatives
+  // Trip Highlights & Superlatives (auto-hide Peak Day if <2 dates, Budget King if equal within tolerance)
   let banker = null;
   if (expenseCount > 0 && participantBreakdown.length > 0) {
     const byBills = [...participantBreakdown].sort((a, b) => {
@@ -514,6 +902,7 @@ export function computeSummaryStats({
     banker = {
       id: byBills[0].id,
       name: byBills[0].name,
+      isYou: Boolean(selectedParticipantId && byBills[0].id === selectedParticipantId),
       billCount: byBills[0].billCount,
       totalBills: expenseCount,
       paidMinor: byBills[0].paidMinor
@@ -524,101 +913,189 @@ export function computeSummaryStats({
     .filter((m) => m.consumedMinor > 0)
     .sort((a, b) => a.consumedMinor - b.consumedMinor);
 
+  const isAllEqualTrip = expenseCount > 0 && splitCounts.equal === expenseCount;
+  const equalToleranceMinor = isAllEqualTrip ? Math.max(5, expenseCount) : 5;
+
   let budgetKing = null;
-  if (nonZeroConsumers.length > 0) {
+  if (nonZeroConsumers.length >= 2) {
     const minConsumed = nonZeroConsumers[0].consumedMinor;
     const maxConsumed = nonZeroConsumers[nonZeroConsumers.length - 1].consumedMinor;
-    if (maxConsumed - minConsumed <= Math.max(1, participantCount)) {
-      budgetKing = {
-        isEvenSplit: true,
-        evenShareMinor: minConsumed
-      };
-    } else {
+    if (maxConsumed - minConsumed > equalToleranceMinor) {
       const lowest = nonZeroConsumers[0];
       const belowAvgPercent =
         rawAvgMinor > 0
           ? Math.max(0, Math.round(((rawAvgMinor - lowest.consumedMinor) / rawAvgMinor) * 100))
           : 0;
       budgetKing = {
-        isEvenSplit: false,
         id: lowest.id,
         name: lowest.name,
+        isYou: Boolean(selectedParticipantId && lowest.id === selectedParticipantId),
         consumedMinor: lowest.consumedMinor,
         belowAvgPercent
       };
     }
-  } else {
-    budgetKing = { isEvenSplit: true, evenShareMinor: 0 };
   }
+
+  const peakDayHighlight =
+    sortedDays.length >= 2 && peakDay
+      ? {
+          dateKey: peakDay.dateKey,
+          label: peakDay.label,
+          amountMinor: peakDay.dailyMinor,
+          billCount: peakDay.billCount
+        }
+      : null;
 
   const superlatives = {
     banker,
     biggestSplurge: largestExpense
       ? {
           ...largestExpense,
-          payerName: memberMap.get(largestExpense.paidByParticipantId)?.name || "Member"
+          payerName:
+            largestExpense.payerName ||
+            memberMap.get(largestExpense.paidByParticipantId)?.name ||
+            "Member",
+          isPayerYou: Boolean(
+            selectedParticipantId &&
+              largestExpense.paidByParticipantId === selectedParticipantId
+          )
         }
       : null,
-    budgetKing,
-    avgBillMinor: expenseCount > 0 ? Math.round(totalSpendMinor / expenseCount) : 0
+    budgetKing
   };
 
-  // Tier 3B: Trip Spending DNA (Circle Radar Chart, >= 3 distinct categories)
+  const tripHighlights = {
+    biggestExpense: superlatives.biggestSplurge,
+    peakDay: peakDayHighlight,
+    banker,
+    budgetKing
+  };
+
+  // Trip Spending DNA (RadarChart — >= 3 distinct categories, 7th+ grouped into Other axis)
   const topConsumer =
     [...participantBreakdown].sort((a, b) => b.consumedMinor - a.consumedMinor)[0] || null;
   const dnaSubject = activeMember || (topConsumer ? memberMap.get(topConsumer.id) : null);
-  const dnaAxes = rawCategories.slice(0, 6).map((cat) => {
+
+  let dnaSourceCategories = rawCategories;
+  if (rawCategories.length > 6) {
+    const headCats = rawCategories.slice(0, 5);
+    const tailCats = rawCategories.slice(5);
+    dnaSourceCategories = [
+      ...headCats,
+      {
+        id: "other_dna",
+        label: "Other",
+        shortLabel: "Other",
+        amountMinor: tailCats.reduce((sum, c) => sum + c.amountMinor, 0),
+        tailIds: tailCats.map((c) => c.id)
+      }
+    ];
+  }
+
+  const dnaRawAxes = dnaSourceCategories.map((cat) => {
     const groupAvgMinor = participantCount > 0 ? Math.round(cat.amountMinor / participantCount) : 0;
-    const personalMinor = dnaSubject ? dnaSubject.consumedByCat.get(cat.id) || 0 : 0;
+    let personalMinor = 0;
+    if (dnaSubject) {
+      if (cat.tailIds) {
+        personalMinor = cat.tailIds.reduce(
+          (sum, tid) => sum + (dnaSubject.consumedByCat.get(tid) || 0),
+          0
+        );
+      } else {
+        personalMinor = dnaSubject.consumedByCat.get(cat.id) || 0;
+      }
+    }
     return {
       id: cat.id,
       label: cat.label,
       shortLabel: cat.shortLabel,
       groupAvgMinor,
       personalMinor,
-      groupAvgDisplay: groupAvgMinor / 100,
-      personalDisplay: personalMinor / 100
+      groupAvg: groupAvgMinor / 100,
+      yourShare: personalMinor / 100
     };
   });
+
+  const maxDnaMinor = Math.max(
+    1,
+    ...dnaRawAxes.flatMap((a) => [a.groupAvgMinor, a.personalMinor])
+  );
+  const rawDnaMaxDisplay = Math.max(
+    0,
+    ...dnaRawAxes.flatMap((a) => [a.groupAvg, a.yourShare])
+  );
+  let dnaAxisMax = 100;
+  if (rawDnaMaxDisplay > 0) {
+    const padded = rawDnaMaxDisplay * 1.15;
+    const magnitude = Math.pow(10, Math.floor(Math.log10(padded)));
+    const step = magnitude >= 10 ? magnitude / 2 : 1;
+    dnaAxisMax = Math.ceil(padded / step) * step;
+  }
+
+  const dnaAxes = dnaRawAxes.map((a) => ({
+    ...a,
+    groupAvgScore: Math.round((a.groupAvgMinor / maxDnaMinor) * 100),
+    personalScore: Math.round((a.personalMinor / maxDnaMinor) * 100)
+  }));
 
   const spendingDna = {
     show: rawCategories.length >= 3,
     isPersonal: Boolean(activeMember),
-    compareName: activeMember ? "Your Share" : dnaSubject?.name || "Top Member",
+    compareName: activeMember ? "You" : dnaSubject?.name || "Top Member",
+    axisMax: dnaAxisMax,
     axes: dnaAxes
   };
 
-  // Tier 3C: Bill Size Distribution
+  // Expense Size Distribution & Split Style
   const billSizes = {
     buckets: billSizeBuckets
   };
+  const expenseSizes = {
+    totalBills: expenseCount,
+    brackets: billSizeBuckets.map((b) => ({
+      id: b.id,
+      count: b.count,
+      totalMinor: b.totalMinor,
+      totalAmount: b.totalMinor / 100,
+      pctOfBills: expenseCount > 0 ? Math.round((b.count / expenseCount) * 100) : 0
+    }))
+  };
 
-  // Tier 3D: Split Style Micro-Bar
+  // Split Style Breakdown (only non-zero modes, mixed modes trigger inline footer)
+  const rawSplitItems = [
+    {
+      id: "equal",
+      label: "Equal",
+      count: splitCounts.equal,
+      percent: expenseCount > 0 ? Math.round((splitCounts.equal / expenseCount) * 100) : 0,
+      colorVar: "var(--chart-1)"
+    },
+    {
+      id: "exact",
+      label: "Exact",
+      count: splitCounts.exact,
+      percent: expenseCount > 0 ? Math.round((splitCounts.exact / expenseCount) * 100) : 0,
+      colorVar: "var(--chart-2)"
+    },
+    {
+      id: "percent",
+      label: "%",
+      count: splitCounts.percent,
+      percent: expenseCount > 0 ? Math.round((splitCounts.percent / expenseCount) * 100) : 0,
+      colorVar: "var(--chart-3)"
+    }
+  ];
+  const nonZeroSplitItems = rawSplitItems.filter((item) => item.count > 0);
+
   const splitStyles = {
     total: expenseCount,
-    items: [
-      {
-        id: "equal",
-        label: "Equal",
-        count: splitCounts.equal,
-        percent: expenseCount > 0 ? Math.round((splitCounts.equal / expenseCount) * 100) : 0,
-        colorVar: "var(--chart-1)"
-      },
-      {
-        id: "exact",
-        label: "Exact",
-        count: splitCounts.exact,
-        percent: expenseCount > 0 ? Math.round((splitCounts.exact / expenseCount) * 100) : 0,
-        colorVar: "var(--chart-2)"
-      },
-      {
-        id: "percent",
-        label: "%",
-        count: splitCounts.percent,
-        percent: expenseCount > 0 ? Math.round((splitCounts.percent / expenseCount) * 100) : 0,
-        colorVar: "var(--chart-3)"
-      }
-    ]
+    hasMixedModes: nonZeroSplitItems.length > 1,
+    items: nonZeroSplitItems
+  };
+  const splitStyle = {
+    total: expenseCount,
+    hasMixedSplitModes: nonZeroSplitItems.length > 1,
+    items: nonZeroSplitItems
   };
 
   return {
@@ -626,18 +1103,28 @@ export function computeSummaryStats({
     participantCount,
     totalSpendMinor,
     avgPerPersonMinor,
+    avgBillMinor,
     personal,
     topPayer: participantBreakdown[0] || null,
     largestExpense,
+    heroSparklines,
     categories,
+    sunburstData,
+    categoryTreemap,
+    topExpenses,
+    runningBalance,
+    payerRings,
     participantBreakdown,
+    paidVsConsumed,
+    whoCarriedIt,
     settlementProgress,
     timeline,
-    fundingFlow,
-    perPersonCategoryMix,
     superlatives,
+    tripHighlights,
     spendingDna,
     billSizes,
-    splitStyles
+    expenseSizes,
+    splitStyles,
+    splitStyle
   };
 }

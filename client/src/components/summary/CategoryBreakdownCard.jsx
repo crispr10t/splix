@@ -1,0 +1,231 @@
+import { useCallback, useMemo, useState } from "react";
+import { EChart } from "@/components/summary/EChart";
+import { SummaryChartCard } from "@/components/summary/SummaryChartCard";
+import { getSliceColorByIndex } from "@/lib/echartsTheme";
+import { money } from "@/utils/format";
+
+function escapeHtml(text) {
+  return String(text || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+export function CategoryBreakdownCard({
+  categoryTreemap,
+  currency = "INR",
+  className = ""
+}) {
+  const [drilledCategoryId, setDrilledCategoryId] = useState(null);
+  const categories = categoryTreemap?.categories || [];
+
+  const activeCategory = useMemo(
+    () => categories.find((c) => c.id === drilledCategoryId) || null,
+    [categories, drilledCategoryId]
+  );
+
+  const handleTileClick = useCallback(
+    (params) => {
+      if (activeCategory) return;
+      const catId = params?.data?.categoryId;
+      if (catId) {
+        setDrilledCategoryId(catId);
+      }
+    },
+    [activeCategory]
+  );
+
+  const chartEvents = useMemo(
+    () => ({ click: handleTileClick }),
+    [handleTileClick]
+  );
+
+  const option = useMemo(
+    () => (theme) => {
+      const { tokens } = theme;
+      const isDrilled = Boolean(activeCategory);
+      const nodes = isDrilled
+        ? activeCategory.children.map((bill) => {
+            const tileColor = getSliceColorByIndex(bill.colorIndex, tokens);
+            return {
+              id: bill.id,
+              name: bill.title,
+              title: bill.title,
+              value: bill.value,
+              amountMinor: bill.amountMinor,
+              payerName: bill.payerName,
+              isCurrentUserPayer: bill.isCurrentUserPayer,
+              dateLabel: bill.dateLabel,
+              pctOfCategory: bill.pctOfCategory,
+              isLeaf: true,
+              isAggregate: bill.isAggregate,
+              itemStyle: {
+                color: tileColor,
+                borderRadius: 6
+              },
+              emphasis: {
+                focus: "none",
+                itemStyle: {
+                  color: tileColor,
+                  opacity: 0.9,
+                  borderColor: tokens.surface
+                }
+              }
+            };
+          })
+        : categories.map((cat) => {
+            const tileColor = getSliceColorByIndex(cat.colorIndex, tokens);
+            return {
+              id: cat.id,
+              categoryId: cat.id,
+              name: cat.name,
+              fullLabel: cat.fullLabel,
+              value: cat.value,
+              amountMinor: cat.amountMinor,
+              pct: cat.pct,
+              billCount: cat.billCount,
+              isLeaf: false,
+              itemStyle: {
+                color: tileColor,
+                borderRadius: 6
+              },
+              emphasis: {
+                focus: "none",
+                itemStyle: {
+                  color: tileColor,
+                  opacity: 0.9,
+                  borderColor: tokens.surface
+                }
+              }
+            };
+          });
+
+      return {
+        animationDuration: 350,
+        animationDurationUpdate: 350,
+        tooltip: {
+          trigger: "item",
+          formatter: (param) => {
+            const d = param?.data;
+            if (!d) return "";
+            if (d.isLeaf) {
+              const payerSuffix = d.isCurrentUserPayer ? " (You)" : "";
+              const metaLine = d.isAggregate
+                ? "Remaining smaller bills"
+                : `Paid by ${escapeHtml(d.payerName)}${payerSuffix}${
+                    d.dateLabel ? ` · ${escapeHtml(d.dateLabel)}` : ""
+                  }`;
+              return [
+                `<div style="font-weight:600;margin-bottom:2px;max-width:220px;white-space:normal">${escapeHtml(d.title)}</div>`,
+                `<div><span style="font-weight:600">${money(d.amountMinor, currency)}</span> (${d.pctOfCategory}% of category)</div>`,
+                `<div style="opacity:0.8">${metaLine}</div>`
+              ].join("");
+            }
+
+            const billLabel = d.billCount === 1 ? "bill" : "bills";
+            return [
+              `<div style="font-weight:600;margin-bottom:2px">${escapeHtml(d.fullLabel)}</div>`,
+              `<div><span style="font-weight:600">${money(d.amountMinor, currency)}</span> (${d.pct}%) · ${d.billCount} ${billLabel}</div>`,
+              `<div style="opacity:0.75">Click to view bills</div>`
+            ].join("");
+          }
+        },
+        series: [
+          {
+            id: "category-breakdown-treemap",
+            type: "treemap",
+            width: "100%",
+            height: "100%",
+            left: 0,
+            right: 0,
+            top: 2,
+            bottom: 2,
+            roam: false,
+            nodeClick: false,
+            breadcrumb: { show: false },
+            upperLabel: { show: false },
+            visualDimension: undefined,
+            itemStyle: {
+              borderRadius: 6,
+              gapWidth: 4,
+              borderColor: tokens.surface,
+              borderWidth: 0
+            },
+            label: {
+              show: true,
+              position: "insideTopLeft",
+              padding: [8, 10],
+              overflow: "truncate",
+              ellipsis: "…",
+              formatter: (param) => {
+                const d = param?.data;
+                if (!d) return "";
+                if (d.isLeaf) {
+                  return `{name|${d.name}}\n{meta|${money(d.amountMinor, currency)}}`;
+                }
+                return `{name|${d.name}}\n{meta|${d.pct}%}`;
+              },
+              rich: {
+                name: {
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: tokens.tooltipText,
+                  lineHeight: 16,
+                  fontFamily: tokens.fontFamily
+                },
+                meta: {
+                  fontSize: 11,
+                  fontWeight: 500,
+                  color: tokens.tooltipText,
+                  lineHeight: 15,
+                  fontFamily: tokens.fontFamily
+                }
+              }
+            },
+            labelLayout: {
+              hideOverlap: true
+            },
+            data: nodes
+          }
+        ]
+      };
+    },
+    [categories, activeCategory, currency]
+  );
+
+  const subtitle = activeCategory
+    ? `${activeCategory.fullLabel} · ${activeCategory.billCount} ${
+        activeCategory.billCount === 1 ? "bill" : "bills"
+      }`
+    : `${categories.length} ${
+        categories.length === 1 ? "category" : "categories"
+      } · Spend by category`;
+
+  const rightSlot = activeCategory ? (
+    <button
+      type="button"
+      onClick={() => setDrilledCategoryId(null)}
+      className="inline-flex items-center gap-1 rounded-full border border-ink-200 bg-ink-50/80 px-2.5 py-1 text-[11px] font-semibold text-ink-700 hover:bg-ink-100 hover:text-ink-950 transition-colors cursor-pointer whitespace-nowrap"
+    >
+      ← All categories
+    </button>
+  ) : null;
+
+  return (
+    <SummaryChartCard
+      title="Category Breakdown"
+      subtitle={subtitle}
+      rightSlot={rightSlot}
+      className={className}
+    >
+      <EChart
+        option={option}
+        height={244}
+        notMerge
+        onEvents={chartEvents}
+        ariaLabel="Treemap of trip spending by category with bill drill-down"
+      />
+    </SummaryChartCard>
+  );
+}

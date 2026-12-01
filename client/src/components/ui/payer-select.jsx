@@ -67,6 +67,7 @@ export function PayerSelect({
 
       <PopoverContent
         align="start"
+        collisionPadding={8}
         className="w-[220px] sm:w-[240px] p-1.5 rounded-2xl shadow-xl border-ink-200 bg-white"
       >
         {participants.length > 6 && (
@@ -87,7 +88,7 @@ export function PayerSelect({
           Paid By
         </div>
 
-        <div className="max-h-56 overflow-y-auto space-y-0.5 pr-0.5">
+        <div className="max-h-[min(19rem,50vh)] overflow-y-auto overscroll-contain space-y-0.5 pr-1 pb-1.5 scroll-pb-1.5 [scrollbar-width:thin]">
           {filtered.length === 0 ? (
             <div className="py-4 text-center text-xs text-ink-400">
               No member found

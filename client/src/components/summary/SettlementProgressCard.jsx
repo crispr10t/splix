@@ -1,106 +1,160 @@
-import NumberFlow from "@number-flow/react";
-import { useReducedMotion } from "framer-motion";
-import { PolarAngleAxis, RadialBar, RadialBarChart, ResponsiveContainer } from "recharts";
+import { useMemo } from "react";
+import { EChart } from "@/components/summary/EChart";
+import { SummaryChartCard } from "@/components/summary/SummaryChartCard";
 import { money } from "@/utils/format";
 
-export function SettlementProgressCard({ settlementProgress, currency, className = "" }) {
-  const prefersReducedMotion = useReducedMotion();
+export function SettlementProgressCard({ settlementProgress, currency }) {
   const {
-    settledTotalMinor,
-    remainingTotalMinor,
-    totalObligationMinor,
-    progressPercent,
-    isAllSettled,
-    pendingCount
-  } = settlementProgress;
+    settledTotalMinor = 0,
+    remainingTotalMinor = 0,
+    totalObligationMinor = 0,
+    progressPercent = 0,
+    isAllSettled = false,
+    pendingCount = 0,
+    rawDebtCount = 0,
+    simplifiedCount = 0,
+    showSimplification = false
+  } = settlementProgress || {};
 
-  // Render uninterrupted track at 0%; only draw progress arc when progress > 0
-  const chartData = [{ name: "Settled", value: progressPercent }];
+  const option = useMemo(
+    () => (theme) => {
+      const { tokens } = theme;
+      const clearedText = money(settledTotalMinor, currency);
+      const remainingText = money(remainingTotalMinor, currency);
 
-  const statusPill = isAllSettled
-    ? { label: "All Settled", tone: "bg-leaf-50 text-leaf-700 border-leaf-200/80" }
-    : pendingCount === 1
-    ? { label: "1 transfer left", tone: "bg-ink-100/80 text-ink-700 border-ink-200/80" }
-    : { label: `${pendingCount} transfers left`, tone: "bg-ink-100/80 text-ink-700 border-ink-200/80" };
+      return {
+        tooltip: {
+          trigger: "item",
+          formatter: () =>
+            [
+              `<div style="font-weight:600;margin-bottom:3px">${progressPercent}% settled</div>`,
+              `<div>Cleared: <span style="font-weight:600">${clearedText}</span></div>`,
+              `<div>Remaining: <span style="font-weight:600">${remainingText}</span></div>`,
+              `<div style="opacity:0.85">Pending transfers: ${pendingCount}</div>`
+            ].join("")
+        },
+        series: [
+          {
+            type: "gauge",
+            startAngle: 180,
+            endAngle: 0,
+            min: 0,
+            max: 100,
+            center: ["50%", "74%"],
+            radius: "116%",
+            splitNumber: 4,
+            axisLine: {
+              roundCap: true,
+              lineStyle: {
+                width: 14,
+                color: [[1, tokens.track]]
+              }
+            },
+            progress: {
+              show: progressPercent > 0,
+              width: 14,
+              roundCap: true,
+              itemStyle: {
+                color: tokens.owed
+              }
+            },
+            axisTick: {
+              show: true,
+              splitNumber: 4,
+              length: 4,
+              distance: 18,
+              lineStyle: {
+                color: tokens.grid,
+                width: 1
+              }
+            },
+            splitLine: {
+              show: true,
+              length: 7,
+              distance: 18,
+              lineStyle: {
+                color: tokens.grid,
+                width: 1.5
+              }
+            },
+            axisLabel: { show: false },
+            pointer: { show: false },
+            anchor: { show: false },
+            title: {
+              show: true,
+              offsetCenter: [0, "-2%"],
+              fontSize: 11,
+              fontWeight: 500,
+              fontFamily: tokens.fontFamily,
+              color: tokens.axisText
+            },
+            detail: {
+              valueAnimation: true,
+              offsetCenter: [0, "-28%"],
+              fontSize: 28,
+              fontWeight: 700,
+              fontFamily: tokens.fontFamily,
+              color: tokens.valueText,
+              formatter: "{value}%"
+            },
+            data: [
+              {
+                value: progressPercent,
+                name: isAllSettled ? "All Settled" : "Settled"
+              }
+            ]
+          }
+        ]
+      };
+    },
+    [settledTotalMinor, remainingTotalMinor, progressPercent, isAllSettled, pendingCount, currency]
+  );
+
+  const rightSlot = isAllSettled ? (
+    <span
+      className="text-xs font-semibold tabular-nums"
+      style={{ color: "var(--status-owed)" }}
+    >
+      All settled
+    </span>
+  ) : (
+    <span className="text-xs font-medium text-ink-500 tabular-nums">
+      {pendingCount} {pendingCount === 1 ? "transfer" : "transfers"} left
+    </span>
+  );
+
+  const footerText =
+    totalObligationMinor > 0
+      ? `${money(settledTotalMinor, currency)} of ${money(totalObligationMinor, currency)} cleared`
+      : "No transfers needed";
 
   return (
-    <section
-      aria-label="Settlement Progress"
-      className={`flex flex-col justify-between rounded-2xl border border-ink-200/90 bg-white/95 p-4 sm:p-5 shadow-xs min-w-0 ${className}`}
+    <SummaryChartCard
+      title="Settlement Progress"
+      subtitle="Transfers cleared"
+      rightSlot={rightSlot}
     >
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-ink-500">
-          Settlement Progress
-        </h3>
-        <span
-          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${statusPill.tone}`}
-        >
-          {statusPill.label}
-        </span>
-      </div>
-
-      <div className="my-auto flex flex-col items-center pt-2">
-        <div className="relative h-36 w-full max-w-[270px]">
-          <ResponsiveContainer width="100%" height="100%">
-            <RadialBarChart
-              cx="50%"
-              cy="86%"
-              innerRadius="98%"
-              outerRadius="128%"
-              barSize={16}
-              data={chartData}
-              startAngle={180}
-              endAngle={0}
-            >
-              <PolarAngleAxis type="number" domain={[0, 100]} angleAxisId={0} tick={false} />
-              <RadialBar
-                dataKey="value"
-                cornerRadius={progressPercent > 0 ? 12 : 0}
-                fill={progressPercent > 0 ? "var(--status-owed)" : "transparent"}
-                background={{ fill: "var(--chart-track)" }}
-                isAnimationActive={!prefersReducedMotion}
-              />
-            </RadialBarChart>
-          </ResponsiveContainer>
-
-          {/* Center readout inside half-arc */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-2.5 flex flex-col items-center justify-end text-center">
-            <div className="text-3xl font-bold tracking-tight text-ink-950 tabular-nums leading-none">
-              <NumberFlow value={progressPercent} suffix="%" />
-            </div>
-            {isAllSettled ? (
-              <span className="mt-1 inline-flex items-center rounded-full bg-leaf-50 px-2.5 py-0.5 text-[11px] font-semibold text-leaf-700">
-                All Settled
-              </span>
-            ) : (
-              <span className="mt-1 text-xs font-medium text-ink-500">Settled</span>
-            )}
-          </div>
+      <div className="flex flex-col items-center justify-between h-full">
+        <div className="w-full">
+          <EChart
+            option={option}
+            height={176}
+            ariaLabel={`Settlement progress: ${progressPercent}% settled, ${footerText}`}
+          />
         </div>
 
-        <p className="mt-1 text-xs text-ink-500 tabular-nums text-center">
-          {totalObligationMinor === 0 ? (
-            "All balances are even — no transfers needed"
-          ) : (
-            <>
-              <strong className="font-semibold text-ink-800">
-                {money(settledTotalMinor, currency)}
-              </strong>{" "}
-              of{" "}
-              <strong className="font-semibold text-ink-800">
-                {money(totalObligationMinor, currency)}
-              </strong>{" "}
-              cleared
-              {settledTotalMinor > 0 && remainingTotalMinor > 0 && (
-                <span className="text-ink-400">
-                  {" "}
-                  &middot; {money(remainingTotalMinor, currency)} left
-                </span>
-              )}
-            </>
+        <div className="mt-1 text-center space-y-0.5">
+          <p className="text-xs font-medium text-ink-700 tabular-nums">
+            {footerText}
+          </p>
+          {showSimplification && (
+            <p className="text-[11px] text-ink-400 tabular-nums">
+              Splix simplified {rawDebtCount} debts → {simplifiedCount}{" "}
+              {simplifiedCount === 1 ? "transfer" : "transfers"}
+            </p>
           )}
-        </p>
+        </div>
       </div>
-    </section>
+    </SummaryChartCard>
   );
 }

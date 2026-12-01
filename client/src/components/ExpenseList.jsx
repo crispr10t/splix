@@ -657,7 +657,7 @@ export function ExpenseList({
 
                 {/* Title & Details */}
                 <div className="min-w-0 flex-1">
-                  <h3 className="text-base font-semibold text-ink-900 truncate font-sans capitalize">
+                  <h3 className="text-base font-semibold text-ink-900 truncate font-sans">
                     {expense.title}
                   </h3>
 

@@ -24,7 +24,7 @@ import { PayerSelect } from "@/components/ui/payer-select";
 import { DatePicker } from "@/components/ui/date-picker";
 import { sortByName } from "@/utils/sort";
 import { CATEGORIES, getCategory } from "@/utils/categories";
-import { capitalizeWords, getCurrencySymbol, money } from "@/utils/format";
+import { getCurrencySymbol, money } from "@/utils/format";
 import { hapticTap } from "@/utils/haptics";
 import { cn } from "@/lib/utils";
 
@@ -275,7 +275,7 @@ export function AddExpenseCard({
     });
 
     const payload = {
-      title: capitalizeWords(title),
+      title: title.trim(),
       amountMinor,
       paidByParticipantId,
       category,
@@ -407,7 +407,7 @@ export function AddExpenseCard({
           <Input
             ref={titleInputRef}
             autoFocus={autoFocus}
-            autoCapitalize="words"
+            autoCapitalize="sentences"
             className="mt-1 text-base sm:text-sm font-medium"
             maxLength={60}
             placeholder="Dinner, cab ride, groceries…"
@@ -694,45 +694,65 @@ export function AddExpenseCard({
     </div>
 
       {/* Action Buttons - Solid Anchored White Footer */}
-      <div className="shrink-0 border-t border-ink-100/90 bg-white px-5 sm:px-6 py-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.04)] z-20 flex gap-2">
-        {isEditMode && onCancel && (
-          <Button
-            type="button"
-            variant="outline"
-            className="flex-1 h-11 text-sm font-semibold rounded-xl"
-            onClick={onCancel}
-          >
-            Cancel
-          </Button>
-        )}
-        {/* Form completeness check for visual button feedback */}
-        {(() => {
-          const isFormIncomplete = !isEditMode && (!title.trim() || toMinor(amount) <= 0 || selectedIds.length === 0);
-          return (
-            <Button
-              type="submit"
-              className={`flex-1 h-11 text-sm font-semibold rounded-xl text-white transition-all ${
-                isFormIncomplete || disabled || adding
-                  ? "bg-ink-200 text-ink-400 cursor-not-allowed shadow-none hover:bg-ink-200"
-                  : "bg-leaf-600 hover:bg-leaf-700 shadow-md active:scale-98"
-              }`}
-              disabled={disabled || adding || isFormIncomplete}
-            >
-              {isEditMode ? (
-                <>
-                  <Save className="h-4 w-4 mr-1.5" />
-                  {adding ? "Saving changes…" : "Update Expense"}
-                </>
-              ) : (
-                <>
-                  <Plus className="h-4 w-4 mr-1" />
-                  {adding ? "Adding expense…" : "Add Expense"}
-                </>
+      {(() => {
+        const totalMinor = toMinor(amount);
+        const isSplitUnallocated =
+          (mode === "amount" && (!splitStatus || splitStatus.type !== "balanced")) ||
+          (mode === "percentage" && (!splitStatus || splitStatus.type !== "balanced"));
+        const isSubmitBlocked =
+          !title.trim() || totalMinor <= 0 || selectedIds.length === 0 || isSplitUnallocated;
+        const showFooterSplitHint =
+          mode !== "even" && totalMinor > 0 && splitStatus && splitStatus.type !== "balanced";
+
+        return (
+          <div className="shrink-0 border-t border-ink-100/90 bg-white px-5 sm:px-6 py-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.04)] z-20 space-y-2">
+            {showFooterSplitHint && (
+              <p
+                role="status"
+                className={cn(
+                  "text-center text-xs font-medium tabular-nums",
+                  splitStatus.variant === "destructive" ? "text-danger-600" : "text-amber-700"
+                )}
+              >
+                {splitStatus.text}
+              </p>
+            )}
+            <div className="flex gap-2">
+              {isEditMode && onCancel && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="flex-1 h-11 text-sm font-semibold rounded-xl"
+                  onClick={onCancel}
+                >
+                  Cancel
+                </Button>
               )}
-            </Button>
-          );
-        })()}
-      </div>
+              <Button
+                type="submit"
+                className={`flex-1 h-11 text-sm font-semibold rounded-xl text-white transition-all ${
+                  isSubmitBlocked || disabled || adding
+                    ? "bg-ink-200 text-ink-400 cursor-not-allowed shadow-none hover:bg-ink-200"
+                    : "bg-leaf-600 hover:bg-leaf-700 shadow-md active:scale-98"
+                }`}
+                disabled={disabled || adding || isSubmitBlocked}
+              >
+                {isEditMode ? (
+                  <>
+                    <Save className="h-4 w-4 mr-1.5" />
+                    {adding ? "Saving changes…" : "Update Expense"}
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-4 w-4 mr-1" />
+                    {adding ? "Adding expense…" : "Add Expense"}
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+        );
+      })()}
     </form>
   );
 }

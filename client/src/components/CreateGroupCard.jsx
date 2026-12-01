@@ -41,7 +41,25 @@ export function CreateGroupCard({ isDialog = false, onClose }) {
   const pinRef = useRef(null);
   const memberRefs = useRef([]);
   const pinTooltipRef = useRef(null);
+  const cardRef = useRef(null);
+  const dialogScrollRef = useRef(null);
   const pendingFocusIndex = useRef(null);
+
+  useEffect(() => {
+    if (!result) return;
+    const rafId = requestAnimationFrame(() => {
+      if (isDialog) {
+        dialogScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+      } else if (cardRef.current) {
+        const rect = cardRef.current.getBoundingClientRect();
+        const rawY = Math.max(0, window.scrollY + rect.top - 24);
+        window.scrollTo({ top: rawY < 140 ? 0 : rawY, behavior: "smooth" });
+      } else {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [result, isDialog]);
 
   useEffect(() => {
     if (!showPinInfo) return;
@@ -217,7 +235,10 @@ export function CreateGroupCard({ isDialog = false, onClose }) {
   }
 
   const innerContent = (
-    <div className={isDialog ? "space-y-4 max-h-[80vh] overflow-y-auto pr-1" : "space-y-4"}>
+    <div
+      ref={dialogScrollRef}
+      className={isDialog ? "space-y-4 max-h-[80vh] overflow-y-auto pr-1" : "space-y-4"}
+    >
       {/* Header if inside dialog */}
       {isDialog && (
         <div className={`flex items-center gap-3 pb-3 border-b pr-6 ${result ? "border-leaf-200/70" : "border-ink-100"}`}>
@@ -652,6 +673,7 @@ export function CreateGroupCard({ isDialog = false, onClose }) {
 
   return (
     <Card
+      ref={cardRef}
       className={`transition-all duration-200 rounded-2xl border ${
         result
           ? "border-leaf-300 bg-leaf-50 shadow-md"

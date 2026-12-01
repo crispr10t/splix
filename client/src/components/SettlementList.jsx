@@ -353,7 +353,7 @@ export function SettlementList({
                 className="inline-flex items-center gap-1 text-xs font-semibold text-leaf-700 hover:text-leaf-800 transition-colors cursor-pointer"
               >
                 <span>
-                  {showAllBalances ? "Hide" : `Show (${sortedBalances.length})`}
+                  {showAllBalances ? "Hide" : `Show all (${sortedBalances.length})`}
                 </span>
                 <ChevronDown
                   className={`h-3.5 w-3.5 transition-transform duration-200 ${

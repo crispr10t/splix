@@ -104,6 +104,7 @@ export function EditPage() {
   const [adding, setAdding] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [identityMenuOpen, setIdentityMenuOpen] = useState(false);
   const [addMemberOpen, setAddMemberOpen] = useState(false);
   const [addingMember, setAddingMember] = useState(false);
   const [addExpenseOpen, setAddExpenseOpen] = useState(false);
@@ -879,7 +880,7 @@ export function EditPage() {
       id="main"
       className={cn(
         "shell mx-auto pt-5 sm:pt-6 pb-28 font-sans",
-        activeEditTab === "summary" ? "!max-w-4xl" : "!max-w-2xl"
+        activeEditTab === "summary" ? "!max-w-5xl" : "!max-w-2xl"
       )}
     >
       {snapshot && (
@@ -917,7 +918,7 @@ export function EditPage() {
                 )}
 
                 {/* Google-Style Active User Avatar */}
-                <DropdownMenu>
+                <DropdownMenu open={identityMenuOpen} onOpenChange={setIdentityMenuOpen}>
                   <DropdownMenuTrigger asChild>
                     <button
                       type="button"
@@ -943,6 +944,7 @@ export function EditPage() {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent
                     align="end"
+                    collisionPadding={8}
                     className="w-64 sm:w-72 p-0 overflow-hidden rounded-2xl shadow-xl border-ink-200 bg-white"
                   >
                     {/* Active User Card Header */}
@@ -960,7 +962,10 @@ export function EditPage() {
                           {selectedParticipant?.upiId ? (
                             <button
                               type="button"
-                              onClick={() => setProfileOpen(true)}
+                              onClick={() => {
+                                setIdentityMenuOpen(false);
+                                setProfileOpen(true);
+                              }}
                               className="inline-flex items-center gap-1.5 max-w-full text-[11px] font-mono text-ink-500 hover:text-ink-800 transition-colors text-left group cursor-pointer mt-0.5"
                               title={`UPI: ${selectedParticipant.upiId} (Click to edit)`}
                             >
@@ -972,7 +977,10 @@ export function EditPage() {
                           ) : (
                             <button
                               type="button"
-                              onClick={() => setProfileOpen(true)}
+                              onClick={() => {
+                                setIdentityMenuOpen(false);
+                                setProfileOpen(true);
+                              }}
                               className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 hover:text-amber-800 transition-colors mt-0.5 cursor-pointer"
                               title="Click to set up UPI ID"
                             >
@@ -990,7 +998,7 @@ export function EditPage() {
                         <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-ink-400">
                           Switch Active Member
                         </div>
-                        <div className="max-h-48 overflow-y-auto space-y-0.5 pr-0.5">
+                        <div className="max-h-[min(18rem,46vh)] overflow-y-auto overscroll-contain space-y-0.5 pr-1 pb-1.5 scroll-pb-1.5 [scrollbar-width:thin]">
                           {otherParticipants.map((p) => (
                             <DropdownMenuItem
                               key={p.id}
@@ -1013,7 +1021,10 @@ export function EditPage() {
                     {/* Add Member Shortcut */}
                     <div className="p-1.5 pt-0 border-t border-ink-100">
                       <DropdownMenuItem
-                        onClick={() => setAddMemberOpen(true)}
+                        onClick={() => {
+                          setIdentityMenuOpen(false);
+                          setAddMemberOpen(true);
+                        }}
                         className="flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-medium text-leaf-700 hover:bg-leaf-50 hover:text-leaf-800 cursor-pointer"
                       >
                         <UserPlus className="h-3.5 w-3.5 text-leaf-600 shrink-0" />
