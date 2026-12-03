@@ -14,7 +14,12 @@ function getBracketLabels(currency) {
   };
 }
 
-export function ExpenseSizesCard({ expenseSizes, splitStyle, currency = "INR" }) {
+export function ExpenseSizesCard({
+  expenseSizes,
+  splitStyle,
+  currency = "INR",
+  className = ""
+}) {
   const brackets = expenseSizes?.brackets || [];
   const labelMap = useMemo(() => getBracketLabels(currency), [currency]);
 
@@ -69,7 +74,7 @@ export function ExpenseSizesCard({ expenseSizes, splitStyle, currency = "INR" })
               `<div><span style="font-weight:600">${money(
                 item.totalMinor,
                 currency
-              )}</span> (${item.pctOfTrip}% of trip)</div>`,
+              )}</span> (${item.pctOfTotal ?? item.pctOfTrip}% of total)</div>`,
               `<div style="opacity:0.8">${item.count} ${billLabel} (${item.pctOfBills}% of bills)</div>`
             ].join("");
           }
@@ -169,12 +174,14 @@ export function ExpenseSizesCard({ expenseSizes, splitStyle, currency = "INR" })
     <SummaryChartCard
       title="Expense Sizes"
       subtitle="Total spend by bill bracket"
+      className={className}
     >
       <div className="flex flex-col justify-between h-full">
         <EChart
           option={option}
           height={showSplitFooter ? 196 : 244}
-          ariaLabel="Vertical bar chart showing total spend and bill counts across four amount brackets"
+          notMerge
+          ariaLabel="Vertical bar chart showing total spend and bill counts across amount brackets"
         />
 
         {showSplitFooter && (

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { EChart } from "@/components/summary/EChart";
 import { SummaryChartCard } from "@/components/summary/SummaryChartCard";
 import { getSliceColorByIndex, withColorAlpha } from "@/lib/echartsTheme";
@@ -18,6 +18,16 @@ export function CategoryBreakdownCard({
   className = ""
 }) {
   const [drilledCategoryId, setDrilledCategoryId] = useState(null);
+  const [isCompactViewport, setIsCompactViewport] = useState(
+    () => typeof window !== "undefined" && window.innerWidth < 540
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const update = () => setIsCompactViewport(window.innerWidth < 540);
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
   const categories = categoryTreemap?.categories || [];
 
   const activeCategory = useMemo(
@@ -122,68 +132,95 @@ export function CategoryBreakdownCard({
             const isDrillable = !cat.isSingleBill && cat.billCount > 1;
             const compactAmt = compactMoney(cat.amountMinor, currency);
 
-            const tileLabel =
-              cat.pct >= 18
-                ? {
-                    show: true,
-                    position: "insideTopLeft",
-                    padding: [5, 6],
-                    overflow: "truncate",
-                    ellipsis: "…",
-                    formatter: () => `{name|${cat.name}}\n{meta|${compactAmt} · ${cat.pct}%}`,
-                    rich: {
-                      name: {
-                        fontSize: 12,
-                        fontWeight: 600,
-                        color: tokens.tooltipText,
-                        lineHeight: 16,
-                        fontFamily: tokens.fontFamily
-                      },
-                      meta: {
-                        fontSize: 11,
-                        fontWeight: 500,
-                        color: tokens.tooltipText,
-                        lineHeight: 15,
-                        fontFamily: tokens.fontFamily
-                      }
+            const showFullMetaLine = isCompactViewport ? cat.pct >= 30 : cat.pct >= 18;
+            const tileLabel = showFullMetaLine
+              ? {
+                  show: true,
+                  position: "insideTopLeft",
+                  padding: isCompactViewport ? [4, 5] : [5, 6],
+                  overflow: "truncate",
+                  ellipsis: "…",
+                  formatter: () => `{name|${cat.name}}\n{meta|${compactAmt} · ${cat.pct}%}`,
+                  rich: {
+                    name: {
+                      fontSize: isCompactViewport ? 11.5 : 12,
+                      fontWeight: 600,
+                      color: tokens.tooltipText,
+                      lineHeight: 16,
+                      fontFamily: tokens.fontFamily
+                    },
+                    meta: {
+                      fontSize: 11,
+                      fontWeight: 500,
+                      color: tokens.tooltipText,
+                      lineHeight: 15,
+                      fontFamily: tokens.fontFamily
                     }
                   }
-                : cat.pct >= 10
-                ? {
-                    show: true,
-                    position: "insideTopLeft",
-                    padding: [5, 6],
-                    overflow: "truncate",
-                    ellipsis: "…",
-                    formatter: () => `{name|${cat.name}}\n{meta|${compactAmt}}`,
-                    rich: {
-                      name: {
-                        fontSize: 11,
-                        fontWeight: 600,
-                        color: tokens.tooltipText,
-                        lineHeight: 15,
-                        fontFamily: tokens.fontFamily
-                      },
-                      meta: {
-                        fontSize: 10.5,
-                        fontWeight: 500,
-                        color: tokens.tooltipText,
-                        lineHeight: 14,
-                        fontFamily: tokens.fontFamily
-                      }
+                }
+              : cat.pct >= 10
+              ? {
+                  show: true,
+                  position: "insideTopLeft",
+                  padding: isCompactViewport ? [4, 5] : [5, 6],
+                  overflow: "truncate",
+                  ellipsis: "…",
+                  formatter: () =>
+                    isCompactViewport
+                      ? `{name|${cat.name}}\n{meta|${compactAmt}}`
+                      : `{name|${cat.name}}\n{meta|${compactAmt} · ${cat.pct}%}`,
+                  rich: {
+                    name: {
+                      fontSize: isCompactViewport ? 10.5 : 11,
+                      fontWeight: 600,
+                      color: tokens.tooltipText,
+                      lineHeight: 14,
+                      fontFamily: tokens.fontFamily
+                    },
+                    meta: {
+                      fontSize: isCompactViewport ? 10 : 10.5,
+                      fontWeight: 500,
+                      color: tokens.tooltipText,
+                      lineHeight: 14,
+                      fontFamily: tokens.fontFamily
                     }
                   }
-                : {
-                    show: true,
-                    position: "insideTopLeft",
-                    padding: [4, 6],
-                    color: tokens.tooltipText,
-                    fontFamily: tokens.fontFamily,
-                    fontSize: 10.5,
-                    fontWeight: 600,
-                    overflow: "truncate",
-                    formatter: () => `${cat.pct}%`
-                  };
+                }
+              : !isCompactViewport && cat.pct >= 6
+              ? {
+                  show: true,
+                  position: "insideTopLeft",
+                  padding: [4, 6],
+                  overflow: "truncate",
+                  ellipsis: "…",
+                  formatter: () => `{name|${cat.name}} {meta|· ${cat.pct}%}`,
+                  rich: {
+                    name: {
+                      fontSize: 11,
+                      fontWeight: 600,
+                      color: tokens.tooltipText,
+                      lineHeight: 14,
+                      fontFamily: tokens.fontFamily
+                    },
+                    meta: {
+                      fontSize: 10.5,
+                      fontWeight: 500,
+                      color: tokens.tooltipText,
+                      lineHeight: 14,
+                      fontFamily: tokens.fontFamily
+                    }
+                  }
+                }
+              : {
+                  show: true,
+                  position: "insideTopLeft",
+                  padding: [4, 2],
+                  color: tokens.tooltipText,
+                  fontFamily: tokens.fontFamily,
+                  fontSize: 9.5,
+                  fontWeight: 600,
+                  formatter: () => `${cat.pct}%`
+                };
 
             return {
               id: cat.id,
@@ -281,7 +318,7 @@ export function CategoryBreakdownCard({
         ]
       };
     },
-    [categories, activeCategory, currency]
+    [categories, activeCategory, currency, isCompactViewport]
   );
 
   const subtitle = activeCategory
@@ -314,7 +351,7 @@ export function CategoryBreakdownCard({
         height={248}
         notMerge
         onEvents={chartEvents}
-        ariaLabel="Treemap of trip spending by category with bill drill-down"
+        ariaLabel="Treemap of group spending by category with bill drill-down"
       />
     </SummaryChartCard>
   );

@@ -67,15 +67,15 @@ export function SummaryBentoHeader({ stats, currency }) {
   return (
     <NumberFlowGroup>
       <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-3.5 items-stretch">
-        {/* Left Hero: Trip Spend */}
+        {/* Left Hero: Total Spend */}
         <section
-          aria-label="Trip Spend"
+          aria-label="Total Spend"
           className="flex flex-col justify-between rounded-2xl border border-ink-200/90 bg-white/95 p-4 sm:p-5 shadow-xs min-w-0"
         >
           <div className="min-w-0">
             <div>
               <h3 className="text-sm font-semibold text-ink-900 leading-tight">
-                Trip Spend
+                Total Spend
               </h3>
               <p className="mt-0.5 text-xs text-ink-400 leading-tight">
                 Group total

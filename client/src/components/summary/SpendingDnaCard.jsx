@@ -58,7 +58,7 @@ function computeSnappedBounds(minRaw, maxRaw) {
   };
 }
 
-export function SpendingDnaCard({ spendingDna, currency = "INR" }) {
+export function SpendingDnaCard({ spendingDna, currency = "INR", className = "" }) {
   const {
     show = false,
     isPersonal = true,
@@ -269,6 +269,7 @@ export function SpendingDnaCard({ spendingDna, currency = "INR" }) {
           : `${compareName}'s share minus group average`
       }
       rightSlot={rightSlot}
+      className={className}
     >
       <div className="flex flex-col justify-center h-full">
         <EChart

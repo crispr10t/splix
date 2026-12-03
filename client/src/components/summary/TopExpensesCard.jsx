@@ -12,7 +12,7 @@ function escapeHtml(text) {
     .replace(/"/g, "&quot;");
 }
 
-export function TopExpensesCard({ topExpenses, currency = "INR" }) {
+export function TopExpensesCard({ topExpenses, currency = "INR", className = "" }) {
   const items = topExpenses?.items || [];
   const totalBills = topExpenses?.totalBills || items.length;
 
@@ -67,7 +67,7 @@ export function TopExpensesCard({ topExpenses, currency = "INR" }) {
 
             return [
               `<div style="font-weight:600;margin-bottom:3px;max-width:220px;white-space:normal">${escapeHtml(item.title)}</div>`,
-              `<div><span style="font-weight:600">${money(item.amountMinor, currency)}</span> · ${item.pctOfTotal}% of trip</div>`,
+              `<div><span style="font-weight:600">${money(item.amountMinor, currency)}</span> · ${item.pctOfTotal}% of total</div>`,
               `<div style="display:flex;align-items:center;gap:6px;margin-top:3px"><span style="display:inline-block;width:7px;height:7px;border-radius:999px;background:${dotColor}"></span><span>${escapeHtml(item.categoryName)}</span></div>`,
               `<div style="opacity:0.8">Paid by ${escapeHtml(item.payerName)}${payerSuffix}${
                 item.dateLabel ? ` · ${escapeHtml(item.dateLabel)}` : ""
@@ -178,6 +178,10 @@ export function TopExpensesCard({ topExpenses, currency = "INR" }) {
     [items, currency, isCompact]
   );
 
+  if (!topExpenses?.show || items.length === 0) {
+    return null;
+  }
+
   const subtitle =
     totalBills > items.length
       ? `Top ${items.length} of ${totalBills} bills`
@@ -187,6 +191,7 @@ export function TopExpensesCard({ topExpenses, currency = "INR" }) {
     <SummaryChartCard
       title="Top Expenses"
       subtitle={subtitle}
+      className={className}
     >
       <div className="flex flex-col justify-center h-full">
         <EChart

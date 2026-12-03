@@ -1,7 +1,8 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { EChart } from "@/components/summary/EChart";
 import { SummaryChartCard } from "@/components/summary/SummaryChartCard";
 import { getPersonColorByIndex } from "@/lib/echartsTheme";
+import { formatWholeCompactMoney } from "@/lib/summaryStats";
 import { money } from "@/utils/format";
 
 function escapeHtml(text) {
@@ -17,15 +18,27 @@ export function SettlementFlowCard({
   currency = "INR",
   className = ""
 }) {
+  const [isCompactViewport, setIsCompactViewport] = useState(
+    () => typeof window !== "undefined" && window.innerWidth < 540
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const update = () => setIsCompactViewport(window.innerWidth < 540);
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+
   const nodes = useMemo(() => settlementFlow?.nodes || [], [settlementFlow]);
   const links = useMemo(() => settlementFlow?.links || [], [settlementFlow]);
   const transferCount = settlementFlow?.transferCount || 0;
+  const totalTransferMinor = settlementFlow?.totalTransferMinor || 0;
 
   const chartHeight = useMemo(() => {
     const debtorCount = nodes.filter((n) => n.side === "debtor").length;
     const creditorCount = nodes.filter((n) => n.side === "creditor").length;
     const maxSide = Math.max(debtorCount, creditorCount, 2);
-    return Math.max(216, Math.min(340, maxSide * 52 + 32));
+    return Math.max(224, Math.min(340, maxSide * 56 + 32));
   }, [nodes]);
 
   const option = useMemo(
@@ -71,17 +84,18 @@ export function SettlementFlowCard({
         series: [
           {
             type: "sankey",
-            left: 10,
-            right: 10,
-            top: 10,
-            bottom: 10,
-            nodeWidth: 14,
-            nodeGap: 14,
+            left: isCompactViewport ? 6 : 10,
+            right: isCompactViewport ? 6 : 10,
+            top: 12,
+            bottom: 12,
+            nodeWidth: isCompactViewport ? 12 : 14,
+            nodeGap: 16,
             nodeAlign: "justify",
             draggable: false,
             layoutIterations: 32,
             data: nodes.map((node) => {
               const nodeColor = getPersonColorByIndex(node.colorIndex, tokens);
+              const compactTotal = formatWholeCompactMoney(node.totalMinor, currency);
               return {
                 name: node.nodeName,
                 depth: node.side === "debtor" ? 0 : 1,
@@ -93,22 +107,43 @@ export function SettlementFlowCard({
                 label: {
                   show: true,
                   position: node.side === "debtor" ? "right" : "left",
-                  distance: 8,
+                  distance: isCompactViewport ? 6 : 8,
                   color: node.isCurrentUser ? tokens.valueText : tokens.axisText,
                   fontFamily: tokens.fontFamily,
-                  fontSize: 11.5,
-                  fontWeight: node.isCurrentUser ? 700 : 500
+                  fontSize: isCompactViewport ? 10 : 11.5,
+                  fontWeight: node.isCurrentUser ? 700 : 500,
+                  formatter: () => `${node.displayName} · ${compactTotal}`
                 }
               };
             }),
-            links: links.map((link) => ({
-              source: link.source,
-              target: link.target,
-              value: link.value,
-              amountMinor: link.amountMinor,
-              fromDisplayName: link.fromDisplayName,
-              toDisplayName: link.toDisplayName
-            })),
+            edgeLabel: {
+              show: true,
+              position: "inside",
+              color: tokens.valueText,
+              fontFamily: tokens.fontFamily,
+              fontSize: isCompactViewport ? 9.5 : 10.5,
+              fontWeight: 600,
+              textBorderColor: tokens.surface,
+              textBorderWidth: 2,
+              formatter: (params) => {
+                const edge = params?.data;
+                if (!edge || !edge.showRibbonAmount) return "";
+                return formatWholeCompactMoney(edge.amountMinor, currency);
+              }
+            },
+            links: links.map((link) => {
+              const share =
+                totalTransferMinor > 0 ? link.amountMinor / totalTransferMinor : 0;
+              return {
+                source: link.source,
+                target: link.target,
+                value: link.value,
+                amountMinor: link.amountMinor,
+                fromDisplayName: link.fromDisplayName,
+                toDisplayName: link.toDisplayName,
+                showRibbonAmount: share >= 0.08
+              };
+            }),
             lineStyle: {
               color: "gradient",
               curveness: 0.5,
@@ -124,10 +159,10 @@ export function SettlementFlowCard({
         ]
       };
     },
-    [nodes, links, currency]
+    [nodes, links, totalTransferMinor, currency, isCompactViewport]
   );
 
-  if (!settlementFlow?.show || links.length === 0) {
+  if (!settlementFlow?.show || transferCount < 3 || links.length < 3) {
     return null;
   }
 
@@ -138,7 +173,7 @@ export function SettlementFlowCard({
       className={className}
       rightSlot={
         <span className="inline-block pt-0.5 text-[11px] font-medium text-ink-500 tabular-nums whitespace-nowrap">
-          {transferCount} {transferCount === 1 ? "pending transfer" : "pending transfers"}
+          {transferCount} pending transfers
         </span>
       }
     >

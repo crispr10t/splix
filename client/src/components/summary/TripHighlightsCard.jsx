@@ -21,8 +21,8 @@ function getCellBorderClass(index, total) {
 function getCellPaddingClass(index, total) {
   if (total === 2) {
     return index === 0
-      ? "pb-3.5 sm:pb-0 sm:pr-4"
-      : "pt-3.5 sm:pt-0 sm:pl-4";
+      ? "pb-2.5 sm:pb-0 sm:pr-4"
+      : "pt-2.5 sm:pt-0 sm:pl-4";
   }
   if (total === 3) {
     if (index === 0) return "pb-3.5 sm:pr-4";
@@ -94,12 +94,12 @@ export function TripHighlightsCard({ tripHighlights, currency }) {
 
   return (
     <section
-      aria-label="Trip Highlights"
+      aria-label="Highlights"
       className="flex flex-col justify-between rounded-2xl border border-ink-200/90 bg-white/95 p-4 sm:p-5 shadow-xs min-w-0"
     >
-      <div className="mb-3">
+      <div className={items.length <= 2 ? "mb-2" : "mb-3"}>
         <h3 className="text-sm font-semibold text-ink-900 leading-tight">
-          Trip Highlights
+          Highlights
         </h3>
         <p className="mt-0.5 text-xs text-ink-400 leading-tight">
           Key milestones
@@ -107,7 +107,7 @@ export function TripHighlightsCard({ tripHighlights, currency }) {
       </div>
 
       <div
-        className={`flex-1 grid grid-cols-1 ${
+        className={`flex-1 grid grid-cols-1 content-center ${
           items.length >= 2 ? "sm:grid-cols-2" : ""
         }`}
       >

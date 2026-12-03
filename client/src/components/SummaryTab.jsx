@@ -16,7 +16,6 @@ import { SpendOverTimeCard } from "@/components/summary/SpendOverTimeCard";
 import { RunningBalanceCard } from "@/components/summary/RunningBalanceCard";
 import { CalendarHeatmapCard } from "@/components/summary/CalendarHeatmapCard";
 import { SettlementFlowCard } from "@/components/summary/SettlementFlowCard";
-import { DebtWebCard } from "@/components/summary/DebtWebCard";
 import { MemberCategoryMatrixCard } from "@/components/summary/MemberCategoryMatrixCard";
 
 export function SummaryTab({
@@ -47,13 +46,21 @@ export function SummaryTab({
         <BarChart3 className="mx-auto h-8 w-8 text-ink-300 mb-2" />
         <p className="font-semibold text-ink-900">No expenses yet</p>
         <p className="mt-1 text-xs text-ink-500">
-          Add your first expense to unlock trip insights
+          Add your first expense to unlock group insights
         </p>
       </div>
     );
   }
 
+  const catCount = stats.categoryTreemap?.categories?.length || 0;
+  const hasTopExpenses = Boolean(stats.topExpenses?.show);
   const hasSpendingDna = Boolean(stats.spendingDna?.show);
+  const spendingCardCount = 2 + (hasTopExpenses ? 1 : 0) + (hasSpendingDna ? 1 : 0);
+
+  // Pair 2-category treemaps beside Expense Sizes when 3 Spending cards qualify
+  const pairCategoryWithSizes = spendingCardCount === 3 && catCount <= 2;
+  const spanFullCategory = spendingCardCount === 3 && catCount > 2;
+
   const hasSpendOverTime = Boolean(stats.spendOverTime?.show);
   const hasRunningBalance = Boolean(stats.runningBalance?.show);
   const hasCalendarHeatmap = Boolean(
@@ -63,10 +70,8 @@ export function SummaryTab({
     hasSpendOverTime || hasRunningBalance || hasCalendarHeatmap;
 
   const hasSettlementFlow = Boolean(stats.settlementFlow?.show);
-  const hasDebtWeb = Boolean(stats.debtWeb?.show);
   const hasMemberCategoryMatrix = Boolean(stats.memberCategoryMatrix?.show);
-  const showFlowSection =
-    hasSettlementFlow || hasDebtWeb || hasMemberCategoryMatrix;
+  const showFlowSection = hasSettlementFlow || hasMemberCategoryMatrix;
 
   const populatedSections = [
     { id: "overview", label: "Overview" },
@@ -121,23 +126,51 @@ export function SummaryTab({
           <CategoryBreakdownCard
             categoryTreemap={stats.categoryTreemap}
             currency={currency}
-            className={hasSpendingDna ? "" : "md:col-span-2"}
+            className={spanFullCategory ? "md:col-span-2" : ""}
           />
-          <TopExpensesCard
-            topExpenses={stats.topExpenses}
-            currency={currency}
-          />
-          {hasSpendingDna && (
-            <SpendingDnaCard
-              spendingDna={stats.spendingDna}
-              currency={currency}
-            />
+          {pairCategoryWithSizes ? (
+            <>
+              <ExpenseSizesCard
+                expenseSizes={stats.expenseSizes}
+                splitStyle={stats.splitStyle}
+                currency={currency}
+              />
+              {hasTopExpenses && (
+                <TopExpensesCard
+                  topExpenses={stats.topExpenses}
+                  currency={currency}
+                  className="md:col-span-2"
+                />
+              )}
+              {hasSpendingDna && (
+                <SpendingDnaCard
+                  spendingDna={stats.spendingDna}
+                  currency={currency}
+                  className="md:col-span-2"
+                />
+              )}
+            </>
+          ) : (
+            <>
+              {hasTopExpenses && (
+                <TopExpensesCard
+                  topExpenses={stats.topExpenses}
+                  currency={currency}
+                />
+              )}
+              {hasSpendingDna && (
+                <SpendingDnaCard
+                  spendingDna={stats.spendingDna}
+                  currency={currency}
+                />
+              )}
+              <ExpenseSizesCard
+                expenseSizes={stats.expenseSizes}
+                splitStyle={stats.splitStyle}
+                currency={currency}
+              />
+            </>
           )}
-          <ExpenseSizesCard
-            expenseSizes={stats.expenseSizes}
-            splitStyle={stats.splitStyle}
-            currency={currency}
-          />
         </SummarySection>
       )}
 
@@ -175,14 +208,7 @@ export function SummaryTab({
               <SettlementFlowCard
                 settlementFlow={stats.settlementFlow}
                 currency={currency}
-                className={hasDebtWeb ? "" : "md:col-span-2"}
-              />
-            )}
-            {hasDebtWeb && (
-              <DebtWebCard
-                debtWeb={stats.debtWeb}
-                currency={currency}
-                className={hasSettlementFlow ? "" : "md:col-span-2"}
+                className="md:col-span-2"
               />
             )}
             {hasMemberCategoryMatrix && (

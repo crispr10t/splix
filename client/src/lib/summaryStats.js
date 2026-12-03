@@ -1,4 +1,15 @@
 import { getCategory } from "../utils/categories.js";
+import { compactMoney } from "../utils/format.js";
+
+export function formatWholeCompactMoney(amountMinor, currency = "INR") {
+  const minor = Math.round(Number(amountMinor || 0));
+  if (minor === 0) return compactMoney(0, currency);
+  const absMinor = Math.abs(minor);
+  if (absMinor < 100000) {
+    return compactMoney(Math.round(minor / 100) * 100, currency);
+  }
+  return compactMoney(minor, currency);
+}
 
 const CHART_COLOR_VARS = [
   "var(--chart-1)",
@@ -242,6 +253,7 @@ export function computeSummaryStats({
       idx,
       ts: parsedDate?.timestamp ?? idx,
       createdAtMs: createdAtObj ? createdAtObj.getTime() : idx,
+      dateKey: parsedDate?.dateKey || "",
       dateLabel: parsedDate?.label || "",
       payerId,
       payerName,
@@ -717,44 +729,48 @@ export function computeSummaryStats({
     })
   };
 
-  // Group 3B: Top 5 Expenses sorted descending by amount (tie-breaker: most recent date)
-  const topExpenses = {
-    totalBills: expenseCount,
-    items: chronologicalExpenses
-      .filter((item) => item.amountMinor > 0)
-      .sort((a, b) => {
-        if (b.amountMinor !== a.amountMinor) return b.amountMinor - a.amountMinor;
-        if (b.ts !== a.ts) return b.ts - a.ts;
-        return b.idx - a.idx;
-      })
-      .slice(0, 5)
-      .map((item) => {
-        const cat = getCategory(item.catId);
-        const colorIndex = categoryColorIndexMap.get(item.catId) ?? -1;
-        const colorVar =
-          colorIndex >= 0
-            ? CHART_COLOR_VARS[colorIndex % CHART_COLOR_VARS.length]
-            : "var(--chart-neutral)";
-        return {
-          id: item.expense?.id || `top-${item.idx}`,
-          title: item.expense?.title || "Expense",
-          amountMinor: item.amountMinor,
-          amount: item.amountMinor / 100,
-          pctOfTotal:
-            totalSpendMinor > 0 ? Math.round((item.amountMinor / totalSpendMinor) * 100) : 0,
-          categoryId: item.catId,
-          categoryName: cat.shortLabel,
-          categoryFullLabel: cat.label,
-          categoryColorIndex: colorIndex,
-          colorVar,
-          payerName: item.payerName,
-          isCurrentUserPayer: Boolean(
-            selectedParticipantId && item.payerId === selectedParticipantId
-          ),
-          dateLabel: item.dateLabel
-        };
-      })
-  };
+  // Group 3B: Top 5 Expenses sorted descending by amount (hidden when <= 4 total bills)
+  const topExpenses =
+    expenseCount >= 5
+      ? {
+          show: true,
+          totalBills: expenseCount,
+          items: chronologicalExpenses
+            .filter((item) => item.amountMinor > 0)
+            .sort((a, b) => {
+              if (b.amountMinor !== a.amountMinor) return b.amountMinor - a.amountMinor;
+              if (b.ts !== a.ts) return b.ts - a.ts;
+              return b.idx - a.idx;
+            })
+            .slice(0, 5)
+            .map((item) => {
+              const cat = getCategory(item.catId);
+              const colorIndex = categoryColorIndexMap.get(item.catId) ?? -1;
+              const colorVar =
+                colorIndex >= 0
+                  ? CHART_COLOR_VARS[colorIndex % CHART_COLOR_VARS.length]
+                  : "var(--chart-neutral)";
+              return {
+                id: item.expense?.id || `top-${item.idx}`,
+                title: item.expense?.title || "Expense",
+                amountMinor: item.amountMinor,
+                amount: item.amountMinor / 100,
+                pctOfTotal:
+                  totalSpendMinor > 0 ? Math.round((item.amountMinor / totalSpendMinor) * 100) : 0,
+                categoryId: item.catId,
+                categoryName: cat.shortLabel,
+                categoryFullLabel: cat.label,
+                categoryColorIndex: colorIndex,
+                colorVar,
+                payerName: item.payerName,
+                isCurrentUserPayer: Boolean(
+                  selectedParticipantId && item.payerId === selectedParticipantId
+                ),
+                dateLabel: item.dateLabel
+              };
+            })
+        }
+      : null;
 
   // Running Net Balance Timeline (Group 4: Just You profit/loss + Everyone multi-line)
   const allChronEvents = [];
@@ -781,6 +797,7 @@ export function computeSummaryStats({
       createdAtMs: item.createdAtMs ?? item.idx,
       seq: item.idx,
       title: exp?.title || "Expense",
+      dateKey: item.dateKey || "",
       dateLabel: item.dateLabel || "Bill",
       kind: "expense",
       memberDeltas
@@ -802,6 +819,9 @@ export function computeSummaryStats({
     const d = parseExpenseDateObj(s?.date || s?.createdAt);
     const ts = d ? d.getTime() : Date.now() + idx;
     const createdAtObj = parseExpenseDateObj(s?.createdAt || s?.date);
+    const dateKey = d
+      ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+      : "";
     const dateLabel = d
       ? d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })
       : "Settled";
@@ -819,6 +839,7 @@ export function computeSummaryStats({
       toParticipantId: s?.toParticipantId || "",
       fromName,
       toName,
+      dateKey,
       dateLabel,
       kind: "settlement",
       memberDeltas
@@ -832,155 +853,170 @@ export function computeSummaryStats({
     return a.seq - b.seq;
   });
 
-  let justYouPoints = [];
-  let justYouNetMinor = 0;
+  const distinctChronDates = new Set(
+    allChronEvents.map((ev) => ev.dateKey).filter(Boolean)
+  );
+  const isSingleDayChron = distinctChronDates.size <= 1;
+  const allowRunningBalance =
+    allChronEvents.length >= 2 && !(isSingleDayChron && allChronEvents.length <= 4);
 
-  if (selectedParticipantId && memberMap.has(selectedParticipantId)) {
-    const userEvents = allChronEvents.filter((ev) => ev.memberDeltas.has(selectedParticipantId));
-    if (userEvents.length >= 2) {
-      let runningNetMinor = 0;
-      const firstTs = userEvents[0].ts;
-      justYouPoints = [
+  let runningBalance = null;
+  if (allowRunningBalance) {
+    let justYouPoints = [];
+    let justYouNetMinor = 0;
+
+    if (selectedParticipantId && memberMap.has(selectedParticipantId)) {
+      const userEvents = allChronEvents.filter((ev) =>
+        ev.memberDeltas.has(selectedParticipantId)
+      );
+      if (userEvents.length >= 2) {
+        let runningNetMinor = 0;
+        const firstTs = userEvents[0].ts;
+        justYouPoints = [
+          {
+            date: new Date(firstTs - 60000),
+            label: "Start",
+            title: "Opening balance",
+            deltaMinor: 0,
+            netMinor: 0,
+            net: 0,
+            kind: "start"
+          }
+        ];
+
+        let lastTs = firstTs - 60000;
+        userEvents.forEach((ev, evIdx) => {
+          const deltaMinor = ev.memberDeltas.get(selectedParticipantId) || 0;
+          runningNetMinor += deltaMinor;
+          const pointTs = ev.ts <= lastTs ? lastTs + 60000 : ev.ts;
+          lastTs = pointTs;
+          let title = ev.title;
+          if (ev.kind === "settlement") {
+            const isFromMe = ev.fromParticipantId === selectedParticipantId;
+            title = `Settlement · ${isFromMe ? ev.toName : ev.fromName}`;
+          }
+          justYouPoints.push({
+            date: new Date(pointTs),
+            label: isSingleDayChron ? `#${evIdx + 1}` : ev.dateLabel || "Event",
+            title,
+            deltaMinor,
+            netMinor: runningNetMinor,
+            net: runningNetMinor / 100,
+            kind: ev.kind
+          });
+        });
+        justYouNetMinor = runningNetMinor;
+      }
+    }
+
+    let everyoneRunning = null;
+    if (participantBreakdown.length > 0) {
+      const runningMap = new Map(participantBreakdown.map((m) => [m.id, 0]));
+      const peakAbsMap = new Map(participantBreakdown.map((m) => [m.id, 0]));
+      const seriesByMember = new Map(participantBreakdown.map((m) => [m.id, [0]]));
+
+      const timelineSteps = [
         {
-          date: new Date(firstTs - 60000),
+          id: "start",
           label: "Start",
           title: "Opening balance",
-          deltaMinor: 0,
-          netMinor: 0,
-          net: 0,
           kind: "start"
         }
       ];
 
-      let lastTs = firstTs - 60000;
-      for (const ev of userEvents) {
-        const deltaMinor = ev.memberDeltas.get(selectedParticipantId) || 0;
-        runningNetMinor += deltaMinor;
-        const pointTs = ev.ts <= lastTs ? lastTs + 60000 : ev.ts;
-        lastTs = pointTs;
-        let title = ev.title;
-        if (ev.kind === "settlement") {
-          const isFromMe = ev.fromParticipantId === selectedParticipantId;
-          title = `Settlement · ${isFromMe ? ev.toName : ev.fromName}`;
-        }
-        justYouPoints.push({
-          date: new Date(pointTs),
-          label: ev.dateLabel || "Event",
-          title,
-          deltaMinor,
-          netMinor: runningNetMinor,
-          net: runningNetMinor / 100,
+      allChronEvents.forEach((ev, evIdx) => {
+        timelineSteps.push({
+          id: ev.id,
+          label: isSingleDayChron ? `#${evIdx + 1}` : ev.dateLabel || "Event",
+          title: ev.title,
           kind: ev.kind
         });
+        for (const m of participantBreakdown) {
+          const delta = ev.memberDeltas.get(m.id) || 0;
+          const nextVal = (runningMap.get(m.id) || 0) + delta;
+          runningMap.set(m.id, nextVal);
+          const absVal = Math.abs(nextVal);
+          if (absVal > (peakAbsMap.get(m.id) || 0)) {
+            peakAbsMap.set(m.id, absVal);
+          }
+          seriesByMember.get(m.id).push(nextVal);
+        }
+      });
+
+      const sortedMembersForRunning = [...participantBreakdown].sort((a, b) => {
+        const peakDiff = (peakAbsMap.get(b.id) || 0) - (peakAbsMap.get(a.id) || 0);
+        if (peakDiff !== 0) return peakDiff;
+        const finalDiff =
+          Math.abs(runningMap.get(b.id) || 0) - Math.abs(runningMap.get(a.id) || 0);
+        if (finalDiff !== 0) return finalDiff;
+        return (a.name || "").localeCompare(b.name || "", undefined, {
+          sensitivity: "base",
+          numeric: true
+        });
+      });
+
+      let selectedMembers = sortedMembersForRunning;
+      if (sortedMembersForRunning.length > 6) {
+        selectedMembers = sortedMembersForRunning.slice(0, 6);
+        if (
+          selectedParticipantId &&
+          memberMap.has(selectedParticipantId) &&
+          !selectedMembers.some((m) => m.id === selectedParticipantId)
+        ) {
+          const activeBreakdown = sortedMembersForRunning.find(
+            (m) => m.id === selectedParticipantId
+          );
+          if (activeBreakdown) {
+            selectedMembers = [...selectedMembers.slice(0, 5), activeBreakdown];
+          }
+        }
       }
-      justYouNetMinor = runningNetMinor;
+
+      everyoneRunning = {
+        events: timelineSteps,
+        totalMemberCount: participantBreakdown.length,
+        isCapped: participantBreakdown.length > 6,
+        members: selectedMembers.map((m) => {
+          const isCurrentUser = Boolean(selectedParticipantId && m.id === selectedParticipantId);
+          const colorIndex = personColorIndexMap.get(m.id) ?? -1;
+          const valuesMinor = seriesByMember.get(m.id) || [];
+          return {
+            id: m.id,
+            name: m.name,
+            displayName: isCurrentUser ? `${m.name} (You)` : m.name,
+            isCurrentUser,
+            colorIndex,
+            colorVar:
+              colorIndex >= 0
+                ? PERSON_COLOR_VARS[colorIndex % PERSON_COLOR_VARS.length]
+                : "var(--chart-neutral)",
+            valuesMinor,
+            values: valuesMinor.map((v) => v / 100),
+            finalNetMinor: runningMap.get(m.id) || 0
+          };
+        })
+      };
+    }
+
+    const hasJustYouRunning = justYouPoints.length >= 2;
+    const hasEveryoneRunning = Boolean(everyoneRunning && everyoneRunning.events.length >= 3);
+    if (hasJustYouRunning || hasEveryoneRunning) {
+      runningBalance = {
+        show: true,
+        isSingleDay: isSingleDayChron,
+        hasJustYou: hasJustYouRunning,
+        currentNetMinor: justYouNetMinor,
+        series: justYouPoints,
+        justYou: hasJustYouRunning
+          ? {
+              currentNetMinor: justYouNetMinor,
+              points: justYouPoints
+            }
+          : null,
+        everyone: hasEveryoneRunning ? everyoneRunning : null
+      };
     }
   }
-
-  let everyoneRunning = null;
-  if (allChronEvents.length >= 2 && participantBreakdown.length > 0) {
-    const runningMap = new Map(participantBreakdown.map((m) => [m.id, 0]));
-    const peakAbsMap = new Map(participantBreakdown.map((m) => [m.id, 0]));
-    const seriesByMember = new Map(participantBreakdown.map((m) => [m.id, [0]]));
-
-    const timelineSteps = [
-      {
-        id: "start",
-        label: "Start",
-        title: "Opening balance",
-        kind: "start"
-      }
-    ];
-
-    for (const ev of allChronEvents) {
-      timelineSteps.push({
-        id: ev.id,
-        label: ev.dateLabel || "Event",
-        title: ev.title,
-        kind: ev.kind
-      });
-      for (const m of participantBreakdown) {
-        const delta = ev.memberDeltas.get(m.id) || 0;
-        const nextVal = (runningMap.get(m.id) || 0) + delta;
-        runningMap.set(m.id, nextVal);
-        const absVal = Math.abs(nextVal);
-        if (absVal > (peakAbsMap.get(m.id) || 0)) {
-          peakAbsMap.set(m.id, absVal);
-        }
-        seriesByMember.get(m.id).push(nextVal);
-      }
-    }
-
-    const sortedMembersForRunning = [...participantBreakdown].sort((a, b) => {
-      const peakDiff = (peakAbsMap.get(b.id) || 0) - (peakAbsMap.get(a.id) || 0);
-      if (peakDiff !== 0) return peakDiff;
-      const finalDiff =
-        Math.abs(runningMap.get(b.id) || 0) - Math.abs(runningMap.get(a.id) || 0);
-      if (finalDiff !== 0) return finalDiff;
-      return (a.name || "").localeCompare(b.name || "", undefined, {
-        sensitivity: "base",
-        numeric: true
-      });
-    });
-
-    let selectedMembers = sortedMembersForRunning;
-    if (sortedMembersForRunning.length > 6) {
-      selectedMembers = sortedMembersForRunning.slice(0, 6);
-      if (
-        selectedParticipantId &&
-        memberMap.has(selectedParticipantId) &&
-        !selectedMembers.some((m) => m.id === selectedParticipantId)
-      ) {
-        const activeBreakdown = sortedMembersForRunning.find(
-          (m) => m.id === selectedParticipantId
-        );
-        if (activeBreakdown) {
-          selectedMembers = [...selectedMembers.slice(0, 5), activeBreakdown];
-        }
-      }
-    }
-
-    everyoneRunning = {
-      events: timelineSteps,
-      totalMemberCount: participantBreakdown.length,
-      isCapped: participantBreakdown.length > 6,
-      members: selectedMembers.map((m) => {
-        const isCurrentUser = Boolean(selectedParticipantId && m.id === selectedParticipantId);
-        const colorIndex = personColorIndexMap.get(m.id) ?? -1;
-        const valuesMinor = seriesByMember.get(m.id) || [];
-        return {
-          id: m.id,
-          name: m.name,
-          displayName: isCurrentUser ? `${m.name} (You)` : m.name,
-          isCurrentUser,
-          colorIndex,
-          colorVar:
-            colorIndex >= 0
-              ? PERSON_COLOR_VARS[colorIndex % PERSON_COLOR_VARS.length]
-              : "var(--chart-neutral)",
-          valuesMinor,
-          values: valuesMinor.map((v) => v / 100),
-          finalNetMinor: runningMap.get(m.id) || 0
-        };
-      })
-    };
-  }
-
-  const hasJustYouRunning = justYouPoints.length >= 2;
-  const hasEveryoneRunning = Boolean(everyoneRunning && everyoneRunning.events.length >= 3);
-  const runningBalance = {
-    show: allChronEvents.length >= 2 && (hasJustYouRunning || hasEveryoneRunning),
-    hasJustYou: hasJustYouRunning,
-    currentNetMinor: justYouNetMinor,
-    series: justYouPoints,
-    justYou: hasJustYouRunning
-      ? {
-          currentNetMinor: justYouNetMinor,
-          points: justYouPoints
-        }
-      : null,
-    everyone: hasEveryoneRunning ? everyoneRunning : null
-  };
 
   // Top Payers Ring Data (Ring Chart — top 4 payers with Paid > 0)
   const payerRings = participantBreakdown
@@ -1167,6 +1203,12 @@ export function computeSummaryStats({
       cursor.setDate(cursor.getDate() + 1);
     }
 
+    const activeEntries = entries.filter((e) => e.dailyMinor > 0);
+    const activeDaysCount = activeEntries.length;
+    const totalWindowMinor = activeEntries.reduce((s, e) => s + e.dailyMinor, 0);
+    const avgActiveDayMinor =
+      activeDaysCount > 0 ? Math.round(totalWindowMinor / activeDaysCount) : 0;
+
     calendarHeatmap = {
       show: true,
       spanDays: daySpan,
@@ -1174,6 +1216,16 @@ export function computeSummaryStats({
       maxDate: sortedDays[sortedDays.length - 1].dateKey,
       maxDailyMinor,
       maxDailyAmount: maxDailyMinor / 100,
+      activeDaysCount,
+      avgActiveDayMinor,
+      peakDay: peakDay
+        ? {
+            dateKey: peakDay.dateKey,
+            label: peakDay.label,
+            dailyMinor: peakDay.dailyMinor,
+            billCount: peakDay.billCount
+          }
+        : null,
       entries
     };
   }
@@ -1323,22 +1375,36 @@ export function computeSummaryStats({
     axes: sortedDeltaAxes
   };
 
-  // Expense Size Distribution & Split Style (Hamilton 100% rounded percentages)
+  // Expense Size Distribution & Split Style (trim empty trailing upper brackets, min 2)
+  let lastNonZeroBracketIdx = -1;
+  billSizeBuckets.forEach((b, idx) => {
+    if (b.count > 0 || b.totalMinor > 0) lastNonZeroBracketIdx = idx;
+  });
+  const activeBillBrackets = billSizeBuckets.slice(
+    0,
+    Math.max(2, lastNonZeroBracketIdx + 1)
+  );
+
   const billSizes = {
-    buckets: billSizeBuckets
+    buckets: activeBillBrackets
   };
-  const bracketTripPcts = allocateRoundedPercents(billSizeBuckets.map((b) => b.totalMinor));
-  const bracketBillPcts = allocateRoundedPercents(billSizeBuckets.map((b) => b.count));
+  const bracketTotalPcts = allocateRoundedPercents(
+    activeBillBrackets.map((b) => b.totalMinor)
+  );
+  const bracketBillPcts = allocateRoundedPercents(
+    activeBillBrackets.map((b) => b.count)
+  );
 
   const expenseSizes = {
     totalBills: expenseCount,
     totalSpendMinor,
-    brackets: billSizeBuckets.map((b, idx) => ({
+    brackets: activeBillBrackets.map((b, idx) => ({
       id: b.id,
       count: b.count,
       totalMinor: b.totalMinor,
       totalAmount: b.totalMinor / 100,
-      pctOfTrip: bracketTripPcts[idx] ?? 0,
+      pctOfTotal: bracketTotalPcts[idx] ?? 0,
+      pctOfTrip: bracketTotalPcts[idx] ?? 0,
       pctOfBills: bracketBillPcts[idx] ?? 0
     }))
   };
@@ -1404,7 +1470,7 @@ export function computeSummaryStats({
     .filter((t) => t.amountMinor > 0 && t.fromId && t.toId && t.fromId !== t.toId);
 
   let settlementFlow = null;
-  if (validPendingTransfers.length > 0) {
+  if (validPendingTransfers.length >= 3) {
     const debtorTotals = new Map();
     const creditorTotals = new Map();
     let totalTransferMinor = 0;
@@ -1485,107 +1551,7 @@ export function computeSummaryStats({
     };
   }
 
-  // Group 5B: Debt Web (Raw Pairwise Expense Debts vs Simplified Transfers)
-  const rawPairLinks = [];
-  for (const [pairKey, netSigned] of pairwiseDebts.entries()) {
-    if (Math.abs(netSigned) <= 5) continue;
-    const [idA, idB] = pairKey.split("|");
-    const fromId = netSigned > 0 ? idA : idB;
-    const toId = netSigned > 0 ? idB : idA;
-    const amountMinor = Math.abs(netSigned);
-    const fromMeta = memberDisplayById.get(fromId);
-    const toMeta = memberDisplayById.get(toId);
-    if (!fromMeta || !toMeta) continue;
-    rawPairLinks.push({
-      fromId,
-      toId,
-      source: fromMeta.displayName,
-      target: toMeta.displayName,
-      fromDisplayName: fromMeta.displayName,
-      toDisplayName: toMeta.displayName,
-      amountMinor,
-      value: amountMinor / 100
-    });
-  }
-  rawPairLinks.sort((a, b) => b.amountMinor - a.amountMinor);
-
-  let simplifiedWebLinks = [];
-  if (validPendingTransfers.length > 0 || settledTotalMinor > 0) {
-    simplifiedWebLinks = validPendingTransfers
-      .map((t) => {
-        const fromMeta = memberDisplayById.get(t.fromId);
-        const toMeta = memberDisplayById.get(t.toId);
-        if (!fromMeta || !toMeta) return null;
-        return {
-          fromId: t.fromId,
-          toId: t.toId,
-          source: fromMeta.displayName,
-          target: toMeta.displayName,
-          fromDisplayName: fromMeta.displayName,
-          toDisplayName: toMeta.displayName,
-          amountMinor: t.amountMinor,
-          value: t.amountMinor / 100
-        };
-      })
-      .filter(Boolean)
-      .sort((a, b) => b.amountMinor - a.amountMinor);
-  } else if (rawPairLinks.length > 0) {
-    const greedyCreditors = [];
-    const greedyDebtors = [];
-    for (const m of memberMap.values()) {
-      const net = m.paidMinor - m.consumedMinor;
-      if (net > 5) greedyCreditors.push({ id: m.id, rem: net });
-      else if (net < -5) greedyDebtors.push({ id: m.id, rem: -net });
-    }
-    greedyCreditors.sort((a, b) => b.rem - a.rem);
-    greedyDebtors.sort((a, b) => b.rem - a.rem);
-    let gi = 0;
-    let di2 = 0;
-    while (gi < greedyCreditors.length && di2 < greedyDebtors.length) {
-      const transfer = Math.min(greedyCreditors[gi].rem, greedyDebtors[di2].rem);
-      if (transfer > 5) {
-        const fromMeta = memberDisplayById.get(greedyDebtors[di2].id);
-        const toMeta = memberDisplayById.get(greedyCreditors[gi].id);
-        if (fromMeta && toMeta) {
-          simplifiedWebLinks.push({
-            fromId: fromMeta.id,
-            toId: toMeta.id,
-            source: fromMeta.displayName,
-            target: toMeta.displayName,
-            fromDisplayName: fromMeta.displayName,
-            toDisplayName: toMeta.displayName,
-            amountMinor: transfer,
-            value: transfer / 100
-          });
-        }
-      }
-      greedyCreditors[gi].rem -= transfer;
-      greedyDebtors[di2].rem -= transfer;
-      if (greedyCreditors[gi].rem <= 5) gi += 1;
-      if (greedyDebtors[di2].rem <= 5) di2 += 1;
-    }
-    simplifiedWebLinks.sort((a, b) => b.amountMinor - a.amountMinor);
-  }
-
-  let debtWeb = null;
-  if (participantCount >= 3 && rawPairLinks.length > 0) {
-    const webNodes = participantBreakdown.map((m) => {
-      const meta = memberDisplayById.get(m.id);
-      return {
-        ...meta
-      };
-    });
-    debtWeb = {
-      show: true,
-      nodes: webNodes,
-      raw: rawPairLinks,
-      simplified: simplifiedWebLinks,
-      rawCount: rawPairLinks.length,
-      simplifiedCount: simplifiedWebLinks.length
-    };
-  }
-
-  // Group 5C: Member x Category Consumption Heatmap Matrix
+  // Group 5B: Member x Category Consumption Heatmap Matrix
   let memberCategoryMatrix = null;
   if (rawCategories.length >= 2 && participantBreakdown.length >= 2) {
     const sortedConsumers = [...participantBreakdown].sort((a, b) => {
@@ -1695,7 +1661,6 @@ export function computeSummaryStats({
     splitStyles,
     splitStyle,
     settlementFlow,
-    debtWeb,
     memberCategoryMatrix
   };
 }

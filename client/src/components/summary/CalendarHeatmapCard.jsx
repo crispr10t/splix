@@ -232,8 +232,10 @@ function MonthCalendarGrid({
             emphasis: {
               focus: "none",
               itemStyle: {
-                borderColor: tokens.valueText,
-                borderWidth: 2
+                borderColor: tokens.chart1,
+                borderWidth: 2,
+                shadowBlur: 6,
+                shadowColor: withColorAlpha(tokens.chart1, 0.25)
               }
             }
           }
@@ -244,7 +246,7 @@ function MonthCalendarGrid({
   );
 
   return (
-    <div className="w-full max-w-[274px] sm:max-w-[292px] mx-auto">
+    <div className="w-[274px] sm:w-[292px] mx-auto">
       {showMonthHeader && (
         <div className="text-xs font-semibold text-ink-700 text-center mb-1">
           {month.monthLabel}
@@ -325,21 +327,66 @@ export function CalendarHeatmapCard({
       rightSlot={intensityKey}
       className={className}
     >
-      <div
-        className={`grid gap-5 items-start justify-items-center py-0.5 ${
-          months.length > 1 ? "grid-cols-1 md:grid-cols-2" : "grid-cols-1"
-        }`}
-      >
-        {months.map((month) => (
-          <MonthCalendarGrid
-            key={month.monthKey}
-            month={month}
-            intensitySpec={intensitySpec}
-            currency={currency}
-            showMonthHeader={months.length > 1}
-          />
-        ))}
-      </div>
+      {months.length === 1 ? (
+        <div className="grid grid-cols-1 md:grid-cols-[292px,1fr] gap-5 md:gap-8 items-center py-0.5">
+          <div className="w-full flex justify-center md:justify-start">
+            <MonthCalendarGrid
+              month={months[0]}
+              intensitySpec={intensitySpec}
+              currency={currency}
+              showMonthHeader={false}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-1 gap-3.5 border-t md:border-t-0 md:border-l border-ink-100 pt-3.5 md:pt-0 md:pl-7">
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-400">
+                Active days
+              </p>
+              <p className="mt-0.5 text-sm sm:text-base font-semibold text-ink-950 tabular-nums">
+                {calendarHeatmap.activeDaysCount ?? 0} of {calendarHeatmap.spanDays}
+              </p>
+            </div>
+
+            {calendarHeatmap.peakDay && (
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-400">
+                  Peak day
+                </p>
+                <p className="mt-0.5 text-sm sm:text-base font-semibold text-ink-950 tabular-nums truncate">
+                  {calendarHeatmap.peakDay.label} ·{" "}
+                  {compactMoney(calendarHeatmap.peakDay.dailyMinor, currency)}
+                </p>
+                <p className="text-[11px] text-ink-500 tabular-nums">
+                  {calendarHeatmap.peakDay.billCount}{" "}
+                  {calendarHeatmap.peakDay.billCount === 1 ? "bill" : "bills"}
+                </p>
+              </div>
+            )}
+
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-400">
+                Avg on active days
+              </p>
+              <p className="mt-0.5 text-sm sm:text-base font-semibold text-ink-950 tabular-nums">
+                {compactMoney(calendarHeatmap.avgActiveDayMinor || 0, currency)}
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start justify-items-center py-0.5">
+          {months.map((month) => (
+            <MonthCalendarGrid
+              key={month.monthKey}
+              month={month}
+              intensitySpec={intensitySpec}
+              currency={currency}
+              showMonthHeader
+            />
+          ))}
+        </div>
+      )}
     </SummaryChartCard>
   );
 }

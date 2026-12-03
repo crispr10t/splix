@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {
   allocateRoundedPercents,
   classifySplitMode,
-  computeSummaryStats
+  computeSummaryStats,
+  formatWholeCompactMoney
 } from "./summaryStats.js";
 
 test("zero-expense group returns clean zeroed metrics and 100% settled progress", () => {
@@ -24,7 +25,7 @@ test("zero-expense group returns clean zeroed metrics and 100% settled progress"
   assert.equal(stats.avgPerPersonMinor, 0);
   assert.deepEqual(stats.categories, []);
   assert.equal(stats.heroSparklines.show, false);
-  assert.equal(stats.runningBalance.show, false);
+  assert.equal(stats.runningBalance, null);
   assert.deepEqual(stats.payerRings, []);
   assert.equal(stats.personal.yourShareMinor, 0);
   assert.equal(stats.personal.youPaidMinor, 0);
@@ -71,8 +72,9 @@ test("sparse single-day equal trip hides Budget King, Timeline, DNA, and mixed S
   assert.equal(stats.heroSparklines.show, true);
   assert.equal(stats.heroSparklines.tripSpend.length, 2);
   assert.equal(stats.sunburstData.children.length, 2);
-  assert.equal(stats.runningBalance.show, true);
-  assert.equal(stats.runningBalance.series.length, 3); // Start + 2 events
+  // Single-day group with <= 4 events hides runningBalance
+  assert.equal(stats.runningBalance, null);
+  assert.equal(stats.topExpenses, null);
   assert.equal(stats.payerRings.length, 2);
   assert.equal(stats.timeline.show, false);
   assert.equal(stats.spendingDna.show, false);
@@ -679,7 +681,7 @@ test("spendOverTime and calendarHeatmap enforce >=2 date and >=14 day gating", (
   });
   assert.equal(singleDate.spendOverTime, null);
   assert.equal(singleDate.calendarHeatmap, null);
-  assert.equal(singleDate.runningBalance.show, false);
+  assert.equal(singleDate.runningBalance, null);
 
   // 5-day trip: spendOverTime + runningBalance enabled, calendarHeatmap strictly null
   const fiveDay = computeSummaryStats({
@@ -781,7 +783,7 @@ test("runningBalance.everyone caps >6 members to top 6 while keeping active user
   assert.ok(stats.runningBalance.everyone.members.some((m) => m.id === "p8"));
 });
 
-test("Group 5 settlementFlow, debtWeb, and memberCategoryMatrix compute Flow insights cleanly", () => {
+test("Group 5 settlementFlow (>=3 transfers) and memberCategoryMatrix compute Flow insights cleanly", () => {
   const expenses = [
     {
       id: "e1",
@@ -790,7 +792,7 @@ test("Group 5 settlementFlow, debtWeb, and memberCategoryMatrix compute Flow ins
       paidByParticipantId: "p1",
       category: "stay",
       date: "2026-11-12",
-      splitJson: { p1: 100000, p2: 100000, p3: 100000 }
+      splitJson: { p1: 100000, p2: 100000, p3: 50000, p4: 50000 }
     },
     {
       id: "e2",
@@ -817,30 +819,26 @@ test("Group 5 settlementFlow, debtWeb, and memberCategoryMatrix compute Flow ins
     participants: [
       { id: "p1", name: "Piyush" },
       { id: "p2", name: "Kabir" },
-      { id: "p3", name: "Meera" }
+      { id: "p3", name: "Meera" },
+      { id: "p4", name: "Rhea" }
     ],
     settlements: [
-      {
-        fromParticipantId: "p3",
-        toParticipantId: "p1",
-        amountMinor: 60000
-      }
+      { fromParticipantId: "p3", toParticipantId: "p1", amountMinor: 40000 },
+      { fromParticipantId: "p4", toParticipantId: "p1", amountMinor: 30000 },
+      { fromParticipantId: "p4", toParticipantId: "p2", amountMinor: 20000 }
     ],
     selectedParticipantId: "p1"
   });
 
-  // settlementFlow
+  // debtWeb removed completely
+  assert.equal("debtWeb" in stats, false);
+
+  // settlementFlow requires >= 3 transfers
   assert.equal(stats.settlementFlow.show, true);
-  assert.equal(stats.settlementFlow.transferCount, 1);
+  assert.equal(stats.settlementFlow.transferCount, 3);
   assert.equal(stats.settlementFlow.links[0].source, "Meera");
   assert.equal(stats.settlementFlow.links[0].target, "Piyush (You)");
-  assert.equal(stats.settlementFlow.links[0].amountMinor, 60000);
-
-  // debtWeb
-  assert.equal(stats.debtWeb.show, true);
-  assert.equal(stats.debtWeb.rawCount, 2); // p2<->p1 net cancelled (0), p3->p1 (80k), p3->p2 -> actually p1->p3(20k) vs p3->p1(100k) = 80k & p2->p3 20k
-  assert.equal(stats.debtWeb.simplifiedCount, 1);
-  assert.equal(stats.debtWeb.nodes[0].colorVar, stats.whoCarriedIt.amount.find((s) => s.id === stats.debtWeb.nodes[0].id)?.colorVar);
+  assert.equal(stats.settlementFlow.links[0].amountMinor, 40000);
 
   // memberCategoryMatrix
   assert.equal(stats.memberCategoryMatrix.show, true);
@@ -853,25 +851,37 @@ test("Group 5 settlementFlow, debtWeb, and memberCategoryMatrix compute Flow ins
   assert.equal(meeraEnt.pctOfMemberTotal, 0);
 });
 
-test("Group 5 guardrails auto-hide settlementFlow when settled and matrix on uniform equal splits", () => {
+test("Group 5 and small-group gating hide sparse bloat, trim upper brackets, and format whole compact money", () => {
   const expenses = [
     {
       id: "e1",
-      title: "Stay",
-      amountMinor: 30000,
+      title: "Tickets",
+      amountMinor: 96000,
       paidByParticipantId: "p1",
-      category: "stay",
+      category: "entertainment",
+      date: "2026-11-30",
       splitMode: "even",
-      splitJson: { p1: 10000, p2: 10000, p3: 10000 }
+      splitJson: { p1: 32000, p2: 32000, p3: 32000 }
     },
     {
       id: "e2",
-      title: "Dinner",
-      amountMinor: 15000,
+      title: "Popcorn",
+      amountMinor: 48000,
       paidByParticipantId: "p2",
       category: "food",
+      date: "2026-11-30",
       splitMode: "even",
-      splitJson: { p1: 5000, p2: 5000, p3: 5000 }
+      splitJson: { p1: 16000, p2: 16000, p3: 16000 }
+    },
+    {
+      id: "e3",
+      title: "Cab",
+      amountMinor: 18000,
+      paidByParticipantId: "p3",
+      category: "transport",
+      date: "2026-11-30",
+      splitMode: "even",
+      splitJson: { p1: 6000, p2: 6000, p3: 6000 }
     }
   ];
 
@@ -882,11 +892,48 @@ test("Group 5 guardrails auto-hide settlementFlow when settled and matrix on uni
       { id: "p2", name: "Kabir" },
       { id: "p3", name: "Meera" }
     ],
-    settlements: []
+    settlements: [
+      { fromParticipantId: "p3", toParticipantId: "p1", amountMinor: 36000 },
+      { fromParticipantId: "p2", toParticipantId: "p1", amountMinor: 6000 }
+    ],
+    selectedParticipantId: "p1"
   });
 
+  // < 3 transfers hides settlementFlow; <= 4 bills hides topExpenses; <= 4 single-day events hides runningBalance
   assert.equal(stats.settlementFlow, null);
   assert.equal(stats.memberCategoryMatrix, null);
-  assert.equal(stats.debtWeb.show, true);
-  assert.ok(stats.debtWeb.simplifiedCount >= 1);
+  assert.equal(stats.topExpenses, null);
+  assert.equal(stats.runningBalance, null);
+
+  // expenseSizes trims unused top brackets (5k+ dropped since max bill is ₹960, keeps <250 and 250-1k)
+  assert.deepEqual(
+    stats.expenseSizes.brackets.map((b) => b.id),
+    ["lt250", "250to1k"]
+  );
+
+  // Busy single-day group (5+ events on 1 date) unlocks runningBalance with #1..#5 sequence labels
+  const busySingleDay = computeSummaryStats({
+    expenses: Array.from({ length: 5 }, (_, i) => ({
+      id: `b-${i}`,
+      title: `Bill ${i + 1}`,
+      amountMinor: 20000,
+      paidByParticipantId: i % 2 === 0 ? "p1" : "p2",
+      category: "food",
+      date: "2026-11-30",
+      splitJson: { p1: 10000, p2: 10000 }
+    })),
+    participants: [{ id: "p1", name: "Piyush" }, { id: "p2", name: "Kabir" }],
+    selectedParticipantId: "p1"
+  });
+  assert.equal(busySingleDay.runningBalance.show, true);
+  assert.equal(busySingleDay.runningBalance.isSingleDay, true);
+  assert.deepEqual(
+    busySingleDay.runningBalance.justYou.points.map((p) => p.label),
+    ["Start", "#1", "#2", "#3", "#4", "#5"]
+  );
+
+  // Whole compact rupee formatting for dense matrix cells
+  assert.equal(formatWholeCompactMoney(10333, "INR"), "₹103");
+  assert.equal(formatWholeCompactMoney(368000, "INR"), "₹3.7k");
+  assert.equal(formatWholeCompactMoney(100000, "INR"), "₹1k");
 });

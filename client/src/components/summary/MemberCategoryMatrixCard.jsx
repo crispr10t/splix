@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { EChart } from "@/components/summary/EChart";
 import { SummaryChartCard } from "@/components/summary/SummaryChartCard";
 import { withColorAlpha } from "@/lib/echartsTheme";
-import { compactMoney, money } from "@/utils/format";
+import { formatWholeCompactMoney } from "@/lib/summaryStats";
+import { money } from "@/utils/format";
 
 function escapeHtml(text) {
   return String(text || "")
@@ -39,26 +40,18 @@ function buildMatrixIntensityPieces(maxAmount, tokens) {
   };
 }
 
-function formatMatrixCellMoney(amountMinor, currency, compactViewport) {
-  if (amountMinor <= 0) return "—";
-  if (compactViewport && amountMinor < 100000) {
-    return compactMoney(Math.round(amountMinor / 100) * 100, currency);
-  }
-  return compactMoney(amountMinor, currency);
-}
-
 export function MemberCategoryMatrixCard({
   memberCategoryMatrix,
   currency = "INR",
   className = ""
 }) {
-  const [isCompactViewport, setIsCompactViewport] = useState(
-    () => typeof window !== "undefined" && window.innerWidth < 540
+  const [isMobileViewport, setIsMobileViewport] = useState(
+    () => typeof window !== "undefined" && window.innerWidth < 640
   );
 
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
-    const update = () => setIsCompactViewport(window.innerWidth < 540);
+    const update = () => setIsMobileViewport(window.innerWidth < 640);
     window.addEventListener("resize", update);
     return () => window.removeEventListener("resize", update);
   }, []);
@@ -77,6 +70,10 @@ export function MemberCategoryMatrixCard({
   );
   const maxCellAmount = Math.max(1, memberCategoryMatrix?.maxCellAmount || 0);
 
+  const needsMobileScroll = isMobileViewport && columns.length >= 4;
+  const mobileInnerWidth = needsMobileScroll ? 96 + columns.length * 84 : undefined;
+  const isNarrowDesktopMatrix = columns.length <= 3;
+
   const chartHeight = useMemo(
     () => Math.max(204, rows.length * 38 + 40),
     [rows.length]
@@ -94,9 +91,9 @@ export function MemberCategoryMatrixCard({
         animationDuration: 340,
         grid: {
           top: 28,
-          right: isCompactViewport ? 2 : 8,
+          right: 6,
           bottom: 4,
-          left: isCompactViewport ? 2 : 6,
+          left: 6,
           containLabel: true
         },
         tooltip: {
@@ -138,14 +135,12 @@ export function MemberCategoryMatrixCard({
           axisLabel: {
             color: tokens.axisText,
             fontFamily: tokens.fontFamily,
-            fontSize: isCompactViewport ? 9.5 : 11,
+            fontSize: 11,
             fontWeight: 600,
             interval: 0,
             rotate: 0,
             margin: 8,
-            width: isCompactViewport
-              ? Math.max(34, Math.floor(220 / Math.max(1, columns.length)) - 6)
-              : 104,
+            width: needsMobileScroll ? 80 : 104,
             overflow: "truncate",
             ellipsis: "…"
           }
@@ -161,11 +156,11 @@ export function MemberCategoryMatrixCard({
           axisLabel: {
             color: tokens.axisText,
             fontFamily: tokens.fontFamily,
-            fontSize: isCompactViewport ? 10 : 11.5,
+            fontSize: 11,
             fontWeight: 500,
             interval: 0,
-            margin: isCompactViewport ? 6 : 10,
-            width: isCompactViewport ? (columns.length <= 4 ? 82 : 68) : 116,
+            margin: 8,
+            width: isMobileViewport ? 86 : 116,
             overflow: "truncate",
             ellipsis: "…"
           }
@@ -175,11 +170,10 @@ export function MemberCategoryMatrixCard({
             type: "heatmap",
             data: cells.map((cell) => {
               const isDarkTile = cell.amountDisplay > darkThreshold && cell.amountMinor > 0;
-              const compactText = formatMatrixCellMoney(
-                cell.amountMinor,
-                currency,
-                isCompactViewport
-              );
+              const compactText =
+                cell.amountMinor > 0
+                  ? formatWholeCompactMoney(cell.amountMinor, currency)
+                  : "—";
 
               return {
                 value: [
@@ -198,7 +192,7 @@ export function MemberCategoryMatrixCard({
                     ? tokens.valueText
                     : tokens.axisText,
                   fontFamily: tokens.fontFamily,
-                  fontSize: isCompactViewport ? 9.5 : 11,
+                  fontSize: 11,
                   fontWeight: cell.amountMinor > 0 ? 600 : 500,
                   formatter: () => compactText
                 }
@@ -207,12 +201,12 @@ export function MemberCategoryMatrixCard({
             itemStyle: {
               borderRadius: 6,
               borderColor: tokens.surface,
-              borderWidth: isCompactViewport ? 2 : 3
+              borderWidth: 3
             },
             emphasis: {
               focus: "none",
               itemStyle: {
-                borderColor: tokens.valueText,
+                borderColor: tokens.chart1,
                 borderWidth: 1.5
               }
             }
@@ -220,7 +214,7 @@ export function MemberCategoryMatrixCard({
         ]
       };
     },
-    [columns, rows, cells, maxCellAmount, currency, isCompactViewport]
+    [columns, rows, cells, maxCellAmount, currency, isMobileViewport, needsMobileScroll]
   );
 
   if (!memberCategoryMatrix?.show || cells.length === 0) {
@@ -264,12 +258,19 @@ export function MemberCategoryMatrixCard({
       rightSlot={intensityKey}
       className={className}
     >
-      <EChart
-        option={option}
-        height={chartHeight}
-        notMerge
-        ariaLabel="Heatmap matrix showing each member's consumed share across spending categories"
-      />
+      <div className={needsMobileScroll ? "overflow-x-auto pb-1 [scrollbar-width:thin]" : ""}>
+        <div
+          className={!needsMobileScroll && isNarrowDesktopMatrix ? "w-full max-w-[440px] mx-auto" : "w-full"}
+          style={mobileInnerWidth ? { minWidth: `${mobileInnerWidth}px` } : undefined}
+        >
+          <EChart
+            option={option}
+            height={chartHeight}
+            notMerge
+            ariaLabel="Heatmap matrix showing each member's consumed share across spending categories"
+          />
+        </div>
+      </div>
     </SummaryChartCard>
   );
 }

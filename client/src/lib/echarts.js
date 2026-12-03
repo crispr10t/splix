@@ -1,9 +1,7 @@
 import * as echarts from "echarts/core";
 import {
   BarChart,
-  ChordChart,
   GaugeChart,
-  GraphChart,
   HeatmapChart,
   LineChart,
   PieChart,
@@ -37,9 +35,7 @@ echarts.use([
   TreemapChart,
   LineChart,
   HeatmapChart,
-  SankeyChart,
-  ChordChart,
-  GraphChart
+  SankeyChart
 ]);
 
 export { echarts };

@@ -242,7 +242,7 @@ export function SpendOverTimeCard({ spendOverTime, currency = "INR", className =
         option={option}
         height={212}
         notMerge
-        ariaLabel="Line chart showing trip spend over active days"
+        ariaLabel="Line chart showing group spend over active days"
       />
     </SummaryChartCard>
   );

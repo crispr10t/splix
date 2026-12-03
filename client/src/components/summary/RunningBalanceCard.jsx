@@ -525,8 +525,8 @@ export function RunningBalanceCard({
         notMerge
         ariaLabel={
           effectiveMode === "justYou"
-            ? "Line chart showing your running net balance over trip events"
-            : "Multi-line chart showing every member's running net balance over trip events"
+            ? "Line chart showing your running net balance over group events"
+            : "Multi-line chart showing every member's running net balance over group events"
         }
       />
 
