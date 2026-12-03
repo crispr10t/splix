@@ -175,8 +175,8 @@ export function CategoryBreakdownCard({
                   }
                 : {
                     show: true,
-                    position: "inside",
-                    padding: [2, 3],
+                    position: "insideTopLeft",
+                    padding: [4, 6],
                     color: tokens.tooltipText,
                     fontFamily: tokens.fontFamily,
                     fontSize: 10.5,

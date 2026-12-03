@@ -1,10 +1,13 @@
 import * as echarts from "echarts/core";
 import {
   BarChart,
+  ChordChart,
   GaugeChart,
+  GraphChart,
   HeatmapChart,
   LineChart,
   PieChart,
+  SankeyChart,
   TreemapChart
 } from "echarts/charts";
 import {
@@ -19,7 +22,6 @@ import { CanvasRenderer } from "echarts/renderers";
 
 /**
  * Tree-shaken Apache ECharts registry.
- * Register additional chart series here as Group 5 is added.
  */
 echarts.use([
   CanvasRenderer,
@@ -34,7 +36,10 @@ echarts.use([
   PieChart,
   TreemapChart,
   LineChart,
-  HeatmapChart
+  HeatmapChart,
+  SankeyChart,
+  ChordChart,
+  GraphChart
 ]);
 
 export { echarts };

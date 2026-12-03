@@ -211,11 +211,17 @@ export function RunningBalanceCard({
                   : point.netMinor < 0
                   ? tokens.tooltipNegative
                   : tokens.tooltipText;
+              const deltaColor =
+                point.deltaMinor > 0
+                  ? tokens.tooltipPositive
+                  : point.deltaMinor < 0
+                  ? tokens.tooltipNegative
+                  : tokens.tooltipText;
               const impactRow =
                 point.kind !== "start"
                   ? `<div style="display:flex;justify-content:space-between;gap:12px;margin-top:2px;">
                       <span style="opacity:0.8;">Event delta</span>
-                      <span style="font-variant-numeric:tabular-nums;">${escapeHtml(formatSignedMoney(point.deltaMinor, currency))}</span>
+                      <span style="font-weight:600;font-variant-numeric:tabular-nums;color:${deltaColor};">${escapeHtml(formatSignedMoney(point.deltaMinor, currency))}</span>
                     </div>`
                   : "";
 
@@ -277,7 +283,8 @@ export function RunningBalanceCard({
               symbolSize: (val, params) =>
                 params?.dataIndex === justYouPoints.length - 1 ? 8 : 5,
               itemStyle: {
-                color: (p) => (p.value > 0 ? tokens.owed : tokens.owe),
+                color: (p) =>
+                  p.value > 0 ? tokens.owed : p.value < 0 ? tokens.owe : tokens.neutral,
                 borderColor: tokens.surface,
                 borderWidth: 2
               },

@@ -15,6 +15,9 @@ import { ExpenseSizesCard } from "@/components/summary/ExpenseSizesCard";
 import { SpendOverTimeCard } from "@/components/summary/SpendOverTimeCard";
 import { RunningBalanceCard } from "@/components/summary/RunningBalanceCard";
 import { CalendarHeatmapCard } from "@/components/summary/CalendarHeatmapCard";
+import { SettlementFlowCard } from "@/components/summary/SettlementFlowCard";
+import { DebtWebCard } from "@/components/summary/DebtWebCard";
+import { MemberCategoryMatrixCard } from "@/components/summary/MemberCategoryMatrixCard";
 
 export function SummaryTab({
   expenses = [],
@@ -59,11 +62,18 @@ export function SummaryTab({
   const showTimeSection =
     hasSpendOverTime || hasRunningBalance || hasCalendarHeatmap;
 
+  const hasSettlementFlow = Boolean(stats.settlementFlow?.show);
+  const hasDebtWeb = Boolean(stats.debtWeb?.show);
+  const hasMemberCategoryMatrix = Boolean(stats.memberCategoryMatrix?.show);
+  const showFlowSection =
+    hasSettlementFlow || hasDebtWeb || hasMemberCategoryMatrix;
+
   const populatedSections = [
     { id: "overview", label: "Overview" },
     { id: "people", label: "People" },
     { id: "spending", label: "Spending" },
-    ...(showTimeSection ? [{ id: "time", label: "Time" }] : [])
+    ...(showTimeSection ? [{ id: "time", label: "Time" }] : []),
+    ...(showFlowSection ? [{ id: "flow", label: "Flow" }] : [])
   ];
 
   const effectiveActiveSection =
@@ -151,6 +161,33 @@ export function SummaryTab({
             {hasCalendarHeatmap && (
               <CalendarHeatmapCard
                 calendarHeatmap={stats.calendarHeatmap}
+                currency={currency}
+                className="md:col-span-2"
+              />
+            )}
+          </SummarySection>
+        )}
+
+      {(effectiveActiveSection === "all" || effectiveActiveSection === "flow") &&
+        showFlowSection && (
+          <SummarySection id="flow" title="Flow">
+            {hasSettlementFlow && (
+              <SettlementFlowCard
+                settlementFlow={stats.settlementFlow}
+                currency={currency}
+                className={hasDebtWeb ? "" : "md:col-span-2"}
+              />
+            )}
+            {hasDebtWeb && (
+              <DebtWebCard
+                debtWeb={stats.debtWeb}
+                currency={currency}
+                className={hasSettlementFlow ? "" : "md:col-span-2"}
+              />
+            )}
+            {hasMemberCategoryMatrix && (
+              <MemberCategoryMatrixCard
+                memberCategoryMatrix={stats.memberCategoryMatrix}
                 currency={currency}
                 className="md:col-span-2"
               />

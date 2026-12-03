@@ -1366,6 +1366,304 @@ export function computeSummaryStats({
     items: nonZeroSplitItems
   };
 
+  // Group 5 helpers: stable People labels & colors across Sankey, Debt Web, Matrix
+  const memberDisplayById = new Map();
+  const usedNodeNames = new Set();
+  for (const m of participantBreakdown) {
+    const isYou = Boolean(selectedParticipantId && m.id === selectedParticipantId);
+    const baseLabel = isYou ? `${m.name} (You)` : m.name;
+    let uniqueLabel = baseLabel;
+    let suffix = 2;
+    while (usedNodeNames.has(uniqueLabel)) {
+      uniqueLabel = `${baseLabel} #${suffix}`;
+      suffix += 1;
+    }
+    usedNodeNames.add(uniqueLabel);
+    const colorIndex = personColorIndexMap.get(m.id) ?? -1;
+    memberDisplayById.set(m.id, {
+      id: m.id,
+      name: m.name,
+      displayName: uniqueLabel,
+      isCurrentUser: isYou,
+      colorIndex,
+      colorVar:
+        colorIndex >= 0
+          ? PERSON_COLOR_VARS[colorIndex % PERSON_COLOR_VARS.length]
+          : "var(--chart-neutral)"
+    });
+  }
+
+  // Group 5A: Settlement Flow (Sankey — Pending Simplified Transfers)
+  const validPendingTransfers = safeSettlements
+    .map((s) => {
+      const fromId = s?.fromParticipantId || s?.fromId || "";
+      const toId = s?.toParticipantId || s?.toId || "";
+      const amountMinor = Math.round(Number(s?.amountMinor || 0));
+      return { fromId, toId, amountMinor };
+    })
+    .filter((t) => t.amountMinor > 0 && t.fromId && t.toId && t.fromId !== t.toId);
+
+  let settlementFlow = null;
+  if (validPendingTransfers.length > 0) {
+    const debtorTotals = new Map();
+    const creditorTotals = new Map();
+    let totalTransferMinor = 0;
+
+    for (const t of validPendingTransfers) {
+      totalTransferMinor += t.amountMinor;
+      debtorTotals.set(t.fromId, (debtorTotals.get(t.fromId) || 0) + t.amountMinor);
+      creditorTotals.set(t.toId, (creditorTotals.get(t.toId) || 0) + t.amountMinor);
+    }
+
+    const debtorNodes = Array.from(debtorTotals.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([id, totalMinor]) => {
+        const meta = memberDisplayById.get(id) || {
+          id,
+          name: "Member",
+          displayName: "Member",
+          isCurrentUser: false,
+          colorIndex: -1,
+          colorVar: "var(--chart-neutral)"
+        };
+        return {
+          ...meta,
+          side: "debtor",
+          nodeName: meta.displayName,
+          totalMinor,
+          totalAmount: totalMinor / 100
+        };
+      });
+
+    const creditorNodes = Array.from(creditorTotals.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([id, totalMinor]) => {
+        const meta = memberDisplayById.get(id) || {
+          id,
+          name: "Member",
+          displayName: "Member",
+          isCurrentUser: false,
+          colorIndex: -1,
+          colorVar: "var(--chart-neutral)"
+        };
+        return {
+          ...meta,
+          side: "creditor",
+          nodeName: meta.displayName,
+          totalMinor,
+          totalAmount: totalMinor / 100
+        };
+      });
+
+    const debtorNodeById = new Map(debtorNodes.map((n) => [n.id, n]));
+    const creditorNodeById = new Map(creditorNodes.map((n) => [n.id, n]));
+
+    const links = validPendingTransfers
+      .slice()
+      .sort((a, b) => b.amountMinor - a.amountMinor)
+      .map((t) => {
+        const fromNode = debtorNodeById.get(t.fromId);
+        const toNode = creditorNodeById.get(t.toId);
+        return {
+          fromId: t.fromId,
+          toId: t.toId,
+          source: fromNode?.nodeName || t.fromId,
+          target: toNode?.nodeName || t.toId,
+          fromDisplayName: fromNode?.displayName || "Member",
+          toDisplayName: toNode?.displayName || "Member",
+          amountMinor: t.amountMinor,
+          value: t.amountMinor / 100
+        };
+      });
+
+    settlementFlow = {
+      show: true,
+      transferCount: links.length,
+      totalTransferMinor,
+      nodes: [...debtorNodes, ...creditorNodes],
+      links
+    };
+  }
+
+  // Group 5B: Debt Web (Raw Pairwise Expense Debts vs Simplified Transfers)
+  const rawPairLinks = [];
+  for (const [pairKey, netSigned] of pairwiseDebts.entries()) {
+    if (Math.abs(netSigned) <= 5) continue;
+    const [idA, idB] = pairKey.split("|");
+    const fromId = netSigned > 0 ? idA : idB;
+    const toId = netSigned > 0 ? idB : idA;
+    const amountMinor = Math.abs(netSigned);
+    const fromMeta = memberDisplayById.get(fromId);
+    const toMeta = memberDisplayById.get(toId);
+    if (!fromMeta || !toMeta) continue;
+    rawPairLinks.push({
+      fromId,
+      toId,
+      source: fromMeta.displayName,
+      target: toMeta.displayName,
+      fromDisplayName: fromMeta.displayName,
+      toDisplayName: toMeta.displayName,
+      amountMinor,
+      value: amountMinor / 100
+    });
+  }
+  rawPairLinks.sort((a, b) => b.amountMinor - a.amountMinor);
+
+  let simplifiedWebLinks = [];
+  if (validPendingTransfers.length > 0 || settledTotalMinor > 0) {
+    simplifiedWebLinks = validPendingTransfers
+      .map((t) => {
+        const fromMeta = memberDisplayById.get(t.fromId);
+        const toMeta = memberDisplayById.get(t.toId);
+        if (!fromMeta || !toMeta) return null;
+        return {
+          fromId: t.fromId,
+          toId: t.toId,
+          source: fromMeta.displayName,
+          target: toMeta.displayName,
+          fromDisplayName: fromMeta.displayName,
+          toDisplayName: toMeta.displayName,
+          amountMinor: t.amountMinor,
+          value: t.amountMinor / 100
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => b.amountMinor - a.amountMinor);
+  } else if (rawPairLinks.length > 0) {
+    const greedyCreditors = [];
+    const greedyDebtors = [];
+    for (const m of memberMap.values()) {
+      const net = m.paidMinor - m.consumedMinor;
+      if (net > 5) greedyCreditors.push({ id: m.id, rem: net });
+      else if (net < -5) greedyDebtors.push({ id: m.id, rem: -net });
+    }
+    greedyCreditors.sort((a, b) => b.rem - a.rem);
+    greedyDebtors.sort((a, b) => b.rem - a.rem);
+    let gi = 0;
+    let di2 = 0;
+    while (gi < greedyCreditors.length && di2 < greedyDebtors.length) {
+      const transfer = Math.min(greedyCreditors[gi].rem, greedyDebtors[di2].rem);
+      if (transfer > 5) {
+        const fromMeta = memberDisplayById.get(greedyDebtors[di2].id);
+        const toMeta = memberDisplayById.get(greedyCreditors[gi].id);
+        if (fromMeta && toMeta) {
+          simplifiedWebLinks.push({
+            fromId: fromMeta.id,
+            toId: toMeta.id,
+            source: fromMeta.displayName,
+            target: toMeta.displayName,
+            fromDisplayName: fromMeta.displayName,
+            toDisplayName: toMeta.displayName,
+            amountMinor: transfer,
+            value: transfer / 100
+          });
+        }
+      }
+      greedyCreditors[gi].rem -= transfer;
+      greedyDebtors[di2].rem -= transfer;
+      if (greedyCreditors[gi].rem <= 5) gi += 1;
+      if (greedyDebtors[di2].rem <= 5) di2 += 1;
+    }
+    simplifiedWebLinks.sort((a, b) => b.amountMinor - a.amountMinor);
+  }
+
+  let debtWeb = null;
+  if (participantCount >= 3 && rawPairLinks.length > 0) {
+    const webNodes = participantBreakdown.map((m) => {
+      const meta = memberDisplayById.get(m.id);
+      return {
+        ...meta
+      };
+    });
+    debtWeb = {
+      show: true,
+      nodes: webNodes,
+      raw: rawPairLinks,
+      simplified: simplifiedWebLinks,
+      rawCount: rawPairLinks.length,
+      simplifiedCount: simplifiedWebLinks.length
+    };
+  }
+
+  // Group 5C: Member x Category Consumption Heatmap Matrix
+  let memberCategoryMatrix = null;
+  if (rawCategories.length >= 2 && participantBreakdown.length >= 2) {
+    const sortedConsumers = [...participantBreakdown].sort((a, b) => {
+      if (b.consumedMinor !== a.consumedMinor) return b.consumedMinor - a.consumedMinor;
+      return (a.name || "").localeCompare(b.name || "", undefined, {
+        sensitivity: "base",
+        numeric: true
+      });
+    });
+
+    const isUniformAcrossAllCategories = rawCategories.every((cat) => {
+      const shares = sortedConsumers.map(
+        (m) => memberMap.get(m.id)?.consumedByCat.get(cat.id) || 0
+      );
+      const maxShare = Math.max(...shares);
+      const minShare = Math.min(...shares);
+      return maxShare - minShare <= 50;
+    });
+
+    if (!isUniformAcrossAllCategories) {
+      const matrixCols = rawCategories.map((cat) => ({
+        id: cat.id,
+        label: cat.shortLabel,
+        fullLabel: cat.label,
+        totalMinor: cat.amountMinor
+      }));
+
+      const matrixRows = sortedConsumers.map((m) => {
+        const meta = memberDisplayById.get(m.id);
+        return {
+          id: m.id,
+          name: m.name,
+          displayName: meta?.displayName || m.name,
+          isCurrentUser: Boolean(meta?.isCurrentUser),
+          consumedMinor: m.consumedMinor
+        };
+      });
+
+      const cells = [];
+      let maxCellMinor = 0;
+      matrixRows.forEach((rowMember, rowIndex) => {
+        const memberEntry = memberMap.get(rowMember.id);
+        matrixCols.forEach((colCat, colIndex) => {
+          const amountMinor = memberEntry?.consumedByCat.get(colCat.id) || 0;
+          if (amountMinor > maxCellMinor) maxCellMinor = amountMinor;
+          const pctOfMemberTotal =
+            rowMember.consumedMinor > 0
+              ? Math.round((amountMinor / rowMember.consumedMinor) * 100)
+              : 0;
+          cells.push({
+            colIndex,
+            rowIndex,
+            memberId: rowMember.id,
+            memberName: rowMember.name,
+            memberDisplayName: rowMember.displayName,
+            isCurrentUser: rowMember.isCurrentUser,
+            categoryId: colCat.id,
+            categoryName: colCat.label,
+            amountMinor,
+            amountDisplay: amountMinor / 100,
+            pctOfMemberTotal
+          });
+        });
+      });
+
+      if (maxCellMinor > 0) {
+        memberCategoryMatrix = {
+          show: true,
+          columns: matrixCols,
+          rows: matrixRows,
+          cells,
+          maxCellMinor,
+          maxCellAmount: maxCellMinor / 100
+        };
+      }
+    }
+  }
+
   return {
     expenseCount,
     participantCount,
@@ -1395,6 +1693,9 @@ export function computeSummaryStats({
     billSizes,
     expenseSizes,
     splitStyles,
-    splitStyle
+    splitStyle,
+    settlementFlow,
+    debtWeb,
+    memberCategoryMatrix
   };
 }

@@ -780,3 +780,113 @@ test("runningBalance.everyone caps >6 members to top 6 while keeping active user
   assert.equal(stats.runningBalance.everyone.members.length, 6);
   assert.ok(stats.runningBalance.everyone.members.some((m) => m.id === "p8"));
 });
+
+test("Group 5 settlementFlow, debtWeb, and memberCategoryMatrix compute Flow insights cleanly", () => {
+  const expenses = [
+    {
+      id: "e1",
+      title: "Villa",
+      amountMinor: 300000,
+      paidByParticipantId: "p1",
+      category: "stay",
+      date: "2026-11-12",
+      splitJson: { p1: 100000, p2: 100000, p3: 100000 }
+    },
+    {
+      id: "e2",
+      title: "Paragliding",
+      amountMinor: 200000,
+      paidByParticipantId: "p2",
+      category: "entertainment",
+      date: "2026-11-13",
+      splitJson: { p1: 100000, p2: 100000 } // p3 = 0 on entertainment!
+    },
+    {
+      id: "e3",
+      title: "Cab",
+      amountMinor: 70000,
+      paidByParticipantId: "p3",
+      category: "transport",
+      date: "2026-11-14",
+      splitJson: { p1: 30000, p2: 20000, p3: 20000 }
+    }
+  ];
+
+  const stats = computeSummaryStats({
+    expenses,
+    participants: [
+      { id: "p1", name: "Piyush" },
+      { id: "p2", name: "Kabir" },
+      { id: "p3", name: "Meera" }
+    ],
+    settlements: [
+      {
+        fromParticipantId: "p3",
+        toParticipantId: "p1",
+        amountMinor: 60000
+      }
+    ],
+    selectedParticipantId: "p1"
+  });
+
+  // settlementFlow
+  assert.equal(stats.settlementFlow.show, true);
+  assert.equal(stats.settlementFlow.transferCount, 1);
+  assert.equal(stats.settlementFlow.links[0].source, "Meera");
+  assert.equal(stats.settlementFlow.links[0].target, "Piyush (You)");
+  assert.equal(stats.settlementFlow.links[0].amountMinor, 60000);
+
+  // debtWeb
+  assert.equal(stats.debtWeb.show, true);
+  assert.equal(stats.debtWeb.rawCount, 2); // p2<->p1 net cancelled (0), p3->p1 (80k), p3->p2 -> actually p1->p3(20k) vs p3->p1(100k) = 80k & p2->p3 20k
+  assert.equal(stats.debtWeb.simplifiedCount, 1);
+  assert.equal(stats.debtWeb.nodes[0].colorVar, stats.whoCarriedIt.amount.find((s) => s.id === stats.debtWeb.nodes[0].id)?.colorVar);
+
+  // memberCategoryMatrix
+  assert.equal(stats.memberCategoryMatrix.show, true);
+  assert.equal(stats.memberCategoryMatrix.columns.length, 3);
+  assert.equal(stats.memberCategoryMatrix.rows[0].displayName, "Piyush (You)");
+  const meeraEnt = stats.memberCategoryMatrix.cells.find(
+    (c) => c.memberId === "p3" && c.categoryId === "entertainment"
+  );
+  assert.equal(meeraEnt.amountMinor, 0);
+  assert.equal(meeraEnt.pctOfMemberTotal, 0);
+});
+
+test("Group 5 guardrails auto-hide settlementFlow when settled and matrix on uniform equal splits", () => {
+  const expenses = [
+    {
+      id: "e1",
+      title: "Stay",
+      amountMinor: 30000,
+      paidByParticipantId: "p1",
+      category: "stay",
+      splitMode: "even",
+      splitJson: { p1: 10000, p2: 10000, p3: 10000 }
+    },
+    {
+      id: "e2",
+      title: "Dinner",
+      amountMinor: 15000,
+      paidByParticipantId: "p2",
+      category: "food",
+      splitMode: "even",
+      splitJson: { p1: 5000, p2: 5000, p3: 5000 }
+    }
+  ];
+
+  const stats = computeSummaryStats({
+    expenses,
+    participants: [
+      { id: "p1", name: "Piyush" },
+      { id: "p2", name: "Kabir" },
+      { id: "p3", name: "Meera" }
+    ],
+    settlements: []
+  });
+
+  assert.equal(stats.settlementFlow, null);
+  assert.equal(stats.memberCategoryMatrix, null);
+  assert.equal(stats.debtWeb.show, true);
+  assert.ok(stats.debtWeb.simplifiedCount >= 1);
+});
